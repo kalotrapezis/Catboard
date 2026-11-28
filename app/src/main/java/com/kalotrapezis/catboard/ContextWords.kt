@@ -1,0 +1,94 @@
+package com.kalotrapezis.catboard
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Suggestions by kind of field (the user, 28 Nov): what the user types into an address bar, an app's search, a name or an email
+ * field is kept on the device and offered again from the first letter, with no call to Mistral. Mistral only seeds an address
+ * bar or a search box once, from the kind of field and the app's name, never the user's text.
+ */
+object ContextWords {
+    private val data = HashMap<String, LinkedHashMap<String, Int>>() // main thread: key → value → uses (0: a seed from Mistral)
+    private val seeded = HashSet<String>()
+    private val asked = HashSet<String>() // seeds asked this run, so a failure does not ask again and again
+    private val main = Handler(Looper.getMainLooper())
+    private const val CAP = 300
+
+    /** The field's key, or null for free text (a chat, a note), which the word dictionary serves. */
+    fun key(info: EditorInfo?): String? {
+        info ?: return null
+        if (info.inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return null
+        val v = info.inputType and InputType.TYPE_MASK_VARIATION
+        val multi = info.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
+        val search = info.imeOptions and EditorInfo.IME_MASK_ACTION == EditorInfo.IME_ACTION_SEARCH
+        return when (v) {
+            InputType.TYPE_TEXT_VARIATION_URI -> "url" // shared by every browser
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> "email"
+            InputType.TYPE_TEXT_VARIATION_PERSON_NAME -> "name"
+            InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS -> "address"
+            InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT -> "subject"
+            else -> if (search && !multi) "search@${info.packageName}" else null // each app's searches its own
+        }
+    }
+
+    /** Names, emails and addresses are the user's own: only address bars and searches get Mistral's common ones. */
+    fun needsSeed(key: String) = (key == "url" || key.startsWith("search@")) && key !in seeded && key !in asked
+    fun asking(key: String) { asked += key }
+
+    fun suggest(key: String, typed: String, n: Int): List<String> = data[key]?.let { contextMatch(it, typed, n) } ?: emptyList()
+
+    fun learn(key: String, value: String) {
+        val v = value.trim()
+        if (v.isEmpty() || v.length > 100 || '\n' in v) return
+        val m = data.getOrPut(key) { LinkedHashMap() }
+        m[v] = (m[v] ?: 0) + 1
+        if (m.size > CAP) m.entries.minByOrNull { it.value }?.let { m.remove(it.key) }
+    }
+
+    fun addSeeds(key: String, values: List<String>) {
+        val m = data.getOrPut(key) { LinkedHashMap() }
+        for (v in values) if (m.size < CAP) m.putIfAbsent(v, 0)
+        seeded += key
+    }
+
+    fun load(c: Context) {
+        val file = File(c.applicationContext.filesDir, "contexts.json")
+        Thread({
+            val j = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return@Thread
+            main.post {
+                j.optJSONArray("seeded")?.let { a -> for (i in 0 until a.length()) seeded += a.optString(i) }
+                val values = j.optJSONObject("values") ?: return@post
+                for (key in values.keys()) {
+                    val o = values.getJSONObject(key)
+                    val m = data.getOrPut(key) { LinkedHashMap() }
+                    for (v in o.keys()) m[v] = (m[v] ?: 0) + o.optInt(v) // anything learnt before the file was read stays
+                }
+            }
+        }, "catboard-contexts").start()
+    }
+
+    fun save(c: Context) {
+        val j = JSONObject().put("seeded", JSONArray(seeded.toList()))
+            .put("values", JSONObject().apply { for ((k, m) in data) put(k, JSONObject().apply { for ((v, n) in m) put(v, n) }) })
+            .toString()
+        val file = File(c.applicationContext.filesDir, "contexts.json")
+        Thread { runCatching { file.writeText(j) } }.start()
+    }
+}
+
+/** Values that start with what is typed (a web address also without its https:// and www.), most used first, seeds in Mistral's order. */
+internal fun contextMatch(values: Map<String, Int>, typed: String, n: Int): List<String> {
+    fun bare(s: String) = s.lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.")
+    val q = typed.trim().lowercase()
+    return values.entries
+        .filter { (v, _) -> v.lowercase() != q && (q.isEmpty() || v.lowercase().startsWith(q) || bare(v).startsWith(bare(q))) }
+        .sortedByDescending { it.value } // stable: equal counts keep their order
+        .take(n).map { it.key }
+}

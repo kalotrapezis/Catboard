@@ -1,0 +1,29 @@
+<resources>
+    <string name="key_hint">Κλειδί API της Mistral</string>
+    <string name="save">Αποθήκευση κλειδιού</string>
+    <string name="saved">Το κλειδί αποθηκεύτηκε</string>
+    <string name="allow_mic">Άδεια για το μικρόφωνο</string>
+    <string name="enable">1. Ενεργοποίηση του Catboard</string>
+    <string name="choose">2. Επιλογή του Catboard</string>
+    <string name="try_here">Δοκίμασέ το εδώ</string>
+    <string name="connecting">Σύνδεση…</string>
+    <string name="speak">Μίλα…</string>
+    <string name="paused">Πάτα το μικρόφωνο για να μιλήσεις</string>
+    <string name="no_key">Βάλε το κλειδί της Mistral στις ρυθμίσεις του Catboard (⚙)</string>
+    <string name="no_mic">Δώσε άδεια μικροφώνου στις ρυθμίσεις του Catboard (⚙)</string>
+    <string name="ai_fix">AI διόρθωση</string>
+    <string name="screen_label">Catboard: περιεχόμενο οθόνης</string>
+    <string name="screen_desc">Όσο είναι ενεργό, το Catboard στέλνει στη Mistral μαζί με την υπαγόρευση το κείμενο που φαίνεται πάνω από το πληκτρολόγιο (π.χ. τη συνομιλία που απαντάς, ποτέ κωδικούς), για να καταλαβαίνει ονόματα και θέμα και να προτείνει απαντήσεις που ταιριάζουν.</string>
+    <string name="screen">3. Περιεχόμενο οθόνης (προαιρετικό)</string>
+    <string name="screen_note">Το περιεχόμενο οθόνης στέλνει στη Mistral το ορατό κείμενο της εφαρμογής όπου γράφεις. Σε Android 13+, αν είναι γκρι: Πληροφορίες εφαρμογής › ⋮ › Να επιτρέπονται οι περιορισμένες ρυθμίσεις.</string>
+    <string name="clipboard">Πρόχειρο</string>
+    <string name="clips_empty">Ό,τι αντιγράφεις εμφανίζεται εδώ. Πάτα παρατεταμένα για καρφίτσωμα.</string>
+    <string name="ai_emoji">Emoji στις προτάσεις</string>
+    <string name="voice_first">Άνοιγμα με τη φωνή αντί για το πληκτρολόγιο</string>
+    <string name="private_on">Ιδιωτικά: τίποτα δεν μαθαίνεται, τίποτα δεν στέλνεται</string>
+    <string name="private_tab">Ιδιωτική καρτέλα: εδώ το Catboard μένει ιδιωτικό</string>
+    <string name="autocorrect">Αυτόματη διόρθωση (το κενό βάζει την πιθανή λέξη· το ⌫ αμέσως μετά την αναιρεί)</string>
+    <string name="pill_setting">Αιωρούμενη μπάρα με φυσικό πληκτρολόγιο</string>
+    <string name="number_row">Σειρά αριθμών</string>
+    <string name="ask_hint">🐱 Πες στη γάτα τι να γράψει ή ρώτα την κάτι…</string>
+</resources>

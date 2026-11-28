@@ -1,0 +1,1 @@
+hermitdave/FrequencyWords (2018, OpenSubtitles), the 50k lists, letters only. Content: CC-BY-SA 4.0. https://github.com/hermitdave/FrequencyWords

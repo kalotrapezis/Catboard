@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">Catboard</string>
+    <string name="key_hint">Mistral API key</string>
+    <string name="save">Save key</string>
+    <string name="saved">Key saved</string>
+    <string name="allow_mic">Allow the microphone</string>
+    <string name="enable">1. Turn Catboard on</string>
+    <string name="choose">2. Choose Catboard</string>
+    <string name="try_here">Try it here</string>
+    <string name="connecting">Connecting…</string>
+    <string name="speak">Speak…</string>
+    <string name="paused">Tap the microphone to speak</string>
+    <string name="no_key">Put your Mistral key in Catboard\'s settings (⚙)</string>
+    <string name="no_mic">Allow the microphone in Catboard\'s settings (⚙)</string>
+    <string name="ai_fix">AI fix</string>
+    <string name="screen_label">Catboard screen context</string>
+    <string name="screen_desc">While on, Catboard sends the text visible above the keyboard (for example the chat you are answering, never passwords) to Mistral with your dictation, so it understands names and the topic and suggests replies that fit.</string>
+    <string name="screen">3. Screen context (optional)</string>
+    <string name="screen_note">Screen context sends the visible text of the app you type in to Mistral. On Android 13+, if it is greyed out: App info › ⋮ › Allow restricted settings.</string>
+    <string name="clipboard">Clipboard</string>
+    <string name="clips_empty">Text you copy shows here. Long-press to pin.</string>
+    <string name="ai_emoji">Emoji in bubbles</string>
+    <string name="voice_first">Open with voice instead of the keyboard</string>
+    <string name="private_on">Private: nothing learnt, nothing sent</string>
+    <string name="private_tab">This is a private tab: Catboard stays private here</string>
+    <string name="autocorrect">Auto-correction (a space puts the likely word in; ⌫ right after undoes it)</string>
+    <string name="pill_setting">Floating pill with a hardware keyboard</string>
+    <string name="number_row">Number row</string>
+    <string name="ask_hint">🐱 Tell the cat what to write, or ask it something…</string>
+    <string name="lang_el">Ελληνικά</string>
+    <string name="lang_en">English</string>
+</resources>

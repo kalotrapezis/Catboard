@@ -1,0 +1,5 @@
+<!-- Navy with a blue glow behind the cat -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:type="radial" android:gradientRadius="60dp" android:centerX="0.5" android:centerY="0.45"
+        android:startColor="#FF1E3F8A" android:endColor="#FF0A1530" />
+</shape>

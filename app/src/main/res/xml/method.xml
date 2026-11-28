@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Greek and English as Catboard's own languages: Ctrl+Space on a hardware keyboard switches between them (not to Gboard),
+     and Android lays the hardware keys out for the one chosen (the user, 22 Nov: "it gets replaced by Gboard sometimes"). -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.kalotrapezis.catboard.SettingsActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:subtypeId="0x43617401"
+        android:label="@string/lang_el"
+        android:imeSubtypeLocale="el_GR"
+        android:languageTag="el-GR"
+        android:imeSubtypeMode="keyboard"
+        android:physicalKeyboardHintLanguageTag="el-GR"
+        android:physicalKeyboardHintLayoutType="qwerty" />
+    <subtype
+        android:subtypeId="0x43617402"
+        android:label="@string/lang_en"
+        android:imeSubtypeLocale="en_US"
+        android:languageTag="en-US"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true"
+        android:physicalKeyboardHintLanguageTag="en-US"
+        android:physicalKeyboardHintLayoutType="qwerty" />
+</input-method>
