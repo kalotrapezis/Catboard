@@ -26,4 +26,14 @@
     <string name="pill_setting">Αιωρούμενη μπάρα με φυσικό πληκτρολόγιο</string>
     <string name="number_row">Σειρά αριθμών</string>
     <string name="ask_hint">🐱 Πες στη γάτα τι να γράψει ή ρώτα την κάτι…</string>
+    <string name="history">Ιστορικό</string>
+    <string name="history_empty">Δεν έχει κρατηθεί τίποτα ακόμα.</string>
+    <string name="forget">Διαγραφή</string>
+    <string name="history_url">Διευθύνσεις ιστού</string>
+    <string name="history_email">Email</string>
+    <string name="history_name">Ονόματα</string>
+    <string name="history_address">Διευθύνσεις</string>
+    <string name="history_subject">Θέματα</string>
+    <string name="history_search">Αναζητήσεις στο %1$s</string>
+    <string name="search">Αναζήτηση</string>
 </resources>

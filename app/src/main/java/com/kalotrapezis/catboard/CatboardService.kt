@@ -52,7 +52,7 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
     private var incognito = false     // the field asks not to be learnt from: a browser's private tab
     private var plainField = false    // an address, email, number or a field that wants no suggestions
     /** Private (the user, 22 Nov): a plain keyboard, nothing smart, nothing sent. Switched on by hand, or by a private tab. */
-    private val private get() = incognito || prefs.getBoolean("private", false)
+    internal val private get() = incognito || prefs.getBoolean("private", false)
     private val smart get() = !private && !password && !plainField
 
     // suggestions and autocorrect
@@ -70,9 +70,14 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         it.keyboard == Configuration.KEYBOARD_QWERTY && it.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
     }
 
-    // the pill shows with a hardware keyboard (Android hides keyboards then), but not in a password field
-    override fun onEvaluateInputViewShown() = softAnyway || if (hardware()) !password && !private else super.onEvaluateInputViewShown()
+    // the pill shows with a hardware keyboard (Android hides keyboards then), but not in a password field; in private too,
+    // its voice and cat silent there: hidden in private, nothing came back, not even the on-screen keyboard (the user, 2 Dec)
+    override fun onEvaluateInputViewShown() = softAnyway || if (hardware()) !password else super.onEvaluateInputViewShown()
     override fun onEvaluateFullscreenMode() = !softAnyway && !hardware() && super.onEvaluateFullscreenMode()
+    // Android turns down an app's implicit "show" while a hardware keyboard is attached, and then counts the keyboard as shown:
+    // no pill, and tapping the field did not bring it back (the user, 2 Dec, the tablet)
+    override fun onShowInputRequested(flags: Int, configChange: Boolean) =
+        if (hardware()) onEvaluateInputViewShown() else super.onShowInputRequested(flags, configChange)
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
@@ -81,7 +86,9 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         password = cls == InputType.TYPE_CLASS_TEXT && variation in setOf(InputType.TYPE_TEXT_VARIATION_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) ||
             cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        incognito = attribute.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+        // the flag (Firefox's pages) or "incognito" in privateImeOptions (Tetra's address bar: Compose cannot set the flag)
+        incognito = attribute.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0 ||
+            attribute.privateImeOptions?.split(',')?.any { it.trim() == "incognito" } == true
         plainField = cls != InputType.TYPE_CLASS_TEXT || attribute.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0 ||
             variation in setOf(InputType.TYPE_TEXT_VARIATION_URI, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
         lastFix = null
@@ -398,6 +405,8 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // Enter on a hardware keyboard: the address or search typed is remembered (the key still goes to the app)
         if ((keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) && event.repeatCount == 0) learnValue()
+        // typing on the hardware keyboard after the keyboard was hidden: the pill comes back (the key still goes to the app)
+        if (!isInputViewShown && hardware() && event.isPrintingKey && (currentInputEditorInfo?.inputType ?: 0) != 0) requestShowSelf(0)
         val combo = keyCode == KeyEvent.KEYCODE_SPACE && (event.isCtrlPressed || event.isMetaPressed)
         if (keyCode != KeyEvent.KEYCODE_LANGUAGE_SWITCH && !combo) return super.onKeyDown(keyCode, event)
         if (event.repeatCount == 0) nextLanguage()

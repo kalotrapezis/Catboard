@@ -29,4 +29,14 @@
     <string name="ask_hint">🐱 Tell the cat what to write, or ask it something…</string>
     <string name="lang_el">Ελληνικά</string>
     <string name="lang_en">English</string>
+    <string name="history">History</string>
+    <string name="history_empty">Nothing kept yet.</string>
+    <string name="forget">Forget</string>
+    <string name="history_url">Web addresses</string>
+    <string name="history_email">Emails</string>
+    <string name="history_name">Names</string>
+    <string name="history_address">Addresses</string>
+    <string name="history_subject">Subjects</string>
+    <string name="history_search">Searches in %1$s</string>
+    <string name="search">Search</string>
 </resources>

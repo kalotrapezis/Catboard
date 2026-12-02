@@ -58,20 +58,39 @@ object ContextWords {
         seeded += key
     }
 
-    fun load(c: Context) {
+    /** Everything kept, by field key, most used first: for the history page. */
+    fun all(): Map<String, List<String>> = data.mapValues { (_, m) -> m.entries.sortedByDescending { it.value }.map { it.key } }.filterValues { it.isNotEmpty() }
+
+    fun remove(c: Context, key: String, value: String) { data[key]?.remove(value); save(c) }
+
+    private var loading = false
+    private var loaded = false // once per process: the service and the history page share it, and a second read would add the counts again
+    private val waiting = ArrayList<() -> Unit>()
+
+    /** Read contexts.json once; [then] runs on the main thread when it has been read. */
+    fun load(c: Context, then: (() -> Unit)? = null) {
+        if (then != null) { if (loaded) { then(); return } else waiting += then }
+        if (loading) return
+        loading = true
         val file = File(c.applicationContext.filesDir, "contexts.json")
         Thread({
-            val j = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return@Thread
+            val j = runCatching { JSONObject(file.readText()) }.getOrNull()
             main.post {
-                j.optJSONArray("seeded")?.let { a -> for (i in 0 until a.length()) seeded += a.optString(i) }
-                val values = j.optJSONObject("values") ?: return@post
-                for (key in values.keys()) {
-                    val o = values.getJSONObject(key)
-                    val m = data.getOrPut(key) { LinkedHashMap() }
-                    for (v in o.keys()) m[v] = (m[v] ?: 0) + o.optInt(v) // anything learnt before the file was read stays
-                }
+                loaded = true
+                if (j != null) read(j)
+                waiting.forEach { it() }; waiting.clear()
             }
         }, "catboard-contexts").start()
+    }
+
+    private fun read(j: JSONObject) {
+        j.optJSONArray("seeded")?.let { a -> for (i in 0 until a.length()) seeded += a.optString(i) }
+        val values = j.optJSONObject("values") ?: return
+        for (key in values.keys()) {
+            val o = values.getJSONObject(key)
+            val m = data.getOrPut(key) { LinkedHashMap() }
+            for (v in o.keys()) m[v] = (m[v] ?: 0) + o.optInt(v) // anything learnt before the file was read stays
+        }
     }
 
     fun save(c: Context) {

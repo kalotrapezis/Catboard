@@ -224,6 +224,7 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
     fun start() {
         val key = prefs.getString("key", "").orEmpty()
         when {
+            svc.private -> say(svc.getString(R.string.private_on)) // the pill in private: nothing heard, nothing sent
             key.isBlank() -> { CatLog.i("listen: no key"); say(svc.getString(R.string.no_key)) }
             svc.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> { CatLog.i("listen: no mic permission"); say(svc.getString(R.string.no_mic)) }
             else -> {
@@ -439,6 +440,7 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
 
     /** The cat: [typed] (the selected text) is the request, else the next phrase said is. */
     fun ask(typed: String? = null, done: () -> Unit = {}) {
+        if (svc.private) { say(svc.getString(R.string.private_on)); done(); return }
         if (typed != null) { askCat(typed, true, done); return }
         asking = true
         if (live == null) start()
@@ -498,6 +500,7 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
     }
 
     fun aiFix(done: () -> Unit = {}) {
+        if (svc.private) { say(svc.getString(R.string.private_on)); done(); return }
         if (fixing || pending.isNotEmpty()) { done(); return }
         val ic = svc.currentInputConnection ?: run { done(); return }
         val b = ic.getTextBeforeCursor(4000, 0)?.toString().orEmpty()

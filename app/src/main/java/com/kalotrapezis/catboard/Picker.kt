@@ -39,6 +39,7 @@ object Clips {
     }
 
     fun pin(c: Context, text: String) = save(c, all(c).map { if (it.text == text) Clip(it.text, !it.pinned) else it })
+    fun remove(c: Context, text: String) = save(c, all(c).filter { it.text != text })
 }
 
 /** The clipboard and the emoji, in the keyboard's place and size, like Gboard's. */

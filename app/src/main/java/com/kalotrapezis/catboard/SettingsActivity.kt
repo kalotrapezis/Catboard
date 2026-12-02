@@ -57,6 +57,7 @@ class SettingsActivity : Activity() {
             setPadding(0, (12 * dp).toInt(), 0, (12 * dp).toInt())
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("voiceFirst", on).apply() }
         })
+        button(R.string.history) { startActivity(Intent(this, HistoryActivity::class.java)) }
         button(R.string.screen) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         col.addView(TextView(this).apply { text = getString(R.string.screen_note); textSize = 13f; alpha = 0.7f })
         col.addView(EditText(this).apply { hint = getString(R.string.try_here); minLines = 4 })
