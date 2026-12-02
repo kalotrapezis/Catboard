@@ -6,7 +6,6 @@ import android.view.Gravity
 import android.view.View
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
-import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -48,16 +47,10 @@ class HistoryActivity : Activity() {
                 getSystemService(InputMethodManager::class.java).showSoftInput(search, 0)
             }
         }
-        setContentView(FrameLayout(this).apply {
+        FrameLayout(this).apply {
             addView(page)
             addView(find, FrameLayout.LayoutParams(px(56), px(56), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, px(24), px(24)) })
-            // Android 15+ draws the page behind the status, title and navigation bars (and the keyboard): the page sits between them
-            if (android.os.Build.VERSION.SDK_INT >= 35) setOnApplyWindowInsetsListener { v, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
-                val title = TypedValue().let { theme.resolveAttribute(android.R.attr.actionBarSize, it, true); TypedValue.complexToDimensionPixelSize(it.data, resources.displayMetrics) }
-                v.setPadding(0, bars.top + title, 0, bars.bottom); insets
-            }
-        })
+        }.also { setContentView(it); betweenBars(it) }
         ContextWords.load(this) { fill() }
     }
 

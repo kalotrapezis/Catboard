@@ -21,7 +21,7 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("catboard", MODE_PRIVATE)
         val dp = resources.displayMetrics.density
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((20 * dp).toInt(), (48 * dp).toInt(), (20 * dp).toInt(), (20 * dp).toInt()) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), (20 * dp).toInt()) }
         col.addView(TextView(this).apply { text = getString(R.string.app_name); textSize = 28f })
         val key = EditText(this).apply {
             hint = getString(R.string.key_hint); setText(prefs.getString("key", ""))
@@ -61,12 +61,22 @@ class SettingsActivity : Activity() {
         button(R.string.screen) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         col.addView(TextView(this).apply { text = getString(R.string.screen_note); textSize = 13f; alpha = 0.7f })
         col.addView(EditText(this).apply { hint = getString(R.string.try_here); minLines = 4 })
-        // Android 15+ draws the page behind the keyboard: the page ends where the keyboard begins, and the scroll view, shrunk, brings the field into view
-        setContentView(android.widget.FrameLayout(this).apply {
-            addView(ScrollView(this@SettingsActivity).apply { addView(col) })
-            if (android.os.Build.VERSION.SDK_INT >= 30) setOnApplyWindowInsetsListener { v, insets ->
-                v.setPadding(0, 0, 0, insets.getInsets(android.view.WindowInsets.Type.ime() or android.view.WindowInsets.Type.navigationBars()).bottom); insets
-            }
-        })
+        val page = android.widget.FrameLayout(this).apply { addView(ScrollView(this@SettingsActivity).apply { addView(col) }) }
+        setContentView(page)
+        betweenBars(page) // the frame, so the scroll view shrinks over the keyboard and brings the field into view
     }
+}
+
+/**
+ * Android 15+ draws the page behind the title bar, the navigation bar and the keyboard: [v]'s content sits between them,
+ * and a scroll view, shrunk, brings the field into view. The title bar's real bottom: the theme's actionBarSize is not it.
+ */
+internal fun Activity.betweenBars(v: android.view.View) {
+    if (android.os.Build.VERSION.SDK_INT < 30) return
+    val bar = window.decorView.findViewById<android.view.View>(resources.getIdentifier("action_bar_container", "id", "android"))
+    fun top() = if (android.os.Build.VERSION.SDK_INT >= 35) bar?.bottom ?: 0 else 0
+    v.setOnApplyWindowInsetsListener { view, insets ->
+        view.setPadding(0, top(), 0, insets.getInsets(android.view.WindowInsets.Type.ime() or android.view.WindowInsets.Type.navigationBars()).bottom); insets
+    }
+    bar?.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom -> if (bottom != oldBottom) v.setPadding(0, top(), 0, v.paddingBottom) }
 }
