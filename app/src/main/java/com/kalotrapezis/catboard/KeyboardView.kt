@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -14,13 +15,18 @@ import kotlin.math.abs
 /**
  * The typing keyboard, drawn on one canvas like Gboard: a strip (settings, microphone) over four rows. A long press opens a
  * key's alternatives (accents, the top row's digit) to slide across; holding ⌫ repeats; sliding on space moves the cursor;
- * a second finger types the first finger's key (rolling). Two taps on shift lock it.
+ * a second finger types the first finger's key (rolling). Two taps on shift lock it. A finger that slides from letter to letter
+ * writes a word (Swipe), its trail drawn.
  */
 @SuppressLint("ViewConstructor")
 class KeyboardView(context: Context, private val ime: Ime) : View(context) {
     interface Ime {
         fun text(s: String); fun delete(); fun enter(); fun cursor(right: Boolean)
         fun voice(); fun settings(); fun pickIme(); fun clipboard(); fun emoji()
+        /** May a slide over the letters write a word here (not in private, a password, an address)? */
+        fun swipes(): Boolean
+        /** The finger's [path] over the letters [keys], in key widths; the word in [like]'s case ("aa", "Aa", "AA"). */
+        fun swipe(path: List<Pt>, keys: Map<Char, Pt>, like: String)
         fun pick(i: Int); fun privacy(); fun aiFix(); fun cat(); fun hide(); fun voicePanel()
     }
 
@@ -74,6 +80,9 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 5 * dp; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
     private val sp = resources.displayMetrics.scaledDensity
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) =
@@ -181,6 +190,11 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
                 }
             }
         }
+        if (swiping) {
+            val line = Path().apply { moveTo(trail[0].x, trail[0].y); for (p in trail) lineTo(p.x, p.y) }
+            stroke.color = pal.accent; c.drawPath(line, stroke)
+            return
+        }
         val h = down ?: return
         val p = popup
         if (p != null) {
@@ -221,6 +235,8 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
     // --- touch
 
     private var down: Hit? = null
+    private val trail = ArrayList<Pt>() // where the finger went since it landed on a letter, in pixels
+    private var swiping = false
     private var pointer = -1
     private var popup: List<String>? = null
     private val popRect = RectF()
@@ -257,9 +273,12 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
                     if (stripDown === mic) postDelayed(micLong, 400)
                     return true
                 }
-                keyAt(x, y)?.let { press(it, e.getPointerId(i), x) }
+                keyAt(x, y)?.let { press(it, e.getPointerId(i), x, y) }
             }
-            MotionEvent.ACTION_MOVE -> e.findPointerIndex(pointer).takeIf { it >= 0 }?.let { move(e.getX(it)) }
+            MotionEvent.ACTION_MOVE -> e.findPointerIndex(pointer).takeIf { it >= 0 }?.let { p ->
+                for (n in 0 until e.historySize) move(e.getHistoricalX(p, n), e.getHistoricalY(p, n))
+                move(e.getX(p), e.getY(p))
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 removeCallbacks(micLong)
                 stripDown?.let { s ->
@@ -271,7 +290,7 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
                 }
                 if (e.getPointerId(i) == pointer) release()
             }
-            MotionEvent.ACTION_CANCEL -> { removeCallbacks(micLong); removeCallbacks(repeat); removeCallbacks(longPress); down = null; popup = null; stripDown = null; invalidate() }
+            MotionEvent.ACTION_CANCEL -> { removeCallbacks(micLong); removeCallbacks(repeat); removeCallbacks(longPress); down = null; popup = null; swiping = false; stripDown = null; invalidate() }
         }
         return true
     }
@@ -281,8 +300,9 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
         return row.minByOrNull { abs(it.rect.centerX() - x) }
     }
 
-    private fun press(h: Hit, id: Int, x: Float) {
+    private fun press(h: Hit, id: Int, x: Float, y: Float) {
         down = h; pointer = id; spaceX = x; dragged = false
+        trail.clear(); trail += Pt(x, y)
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         when {
             h.key.code == Key.DEL -> { ime.delete(); postDelayed(repeat, 400) }
@@ -301,9 +321,15 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
         popup = p; sel = 0
     }
 
-    private fun move(x: Float) {
+    private fun move(x: Float, y: Float) {
         val h = down ?: return
         popup?.let { sel = ((x - popRect.left) / (popRect.width() / it.size)).toInt().coerceIn(0, it.size - 1); invalidate(); return }
+        if (page == 0 && letter(h.key)) {
+            trail += Pt(x, y)
+            // most of a key away: no longer a tap that slipped
+            if (!swiping && Swipe.dist(trail[0], trail.last()) > width / 10f * 0.8f && ime.swipes()) { swiping = true; removeCallbacks(longPress) }
+            if (swiping) invalidate()
+        }
         if (h.key.code == Key.SPACE) {
             val step = 12 * dp
             while (abs(x - spaceX) > step) {
@@ -313,14 +339,26 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
         }
     }
 
+    private fun letter(k: Key) = k.code == 0 && k.text[0].isLetter()
+
+    /** The trail and the letters' centres in key widths, for the words to be matched whatever the screen. */
+    private fun swiped() {
+        val unit = width / 10f
+        val keys = hits.filter { letter(it.key) }.associate { it.key.text[0] to Pt(it.rect.centerX() / unit, it.rect.centerY() / unit) }
+        ime.swipe(trail.map { Pt(it.x / unit, it.y / unit) }, keys, when (shift) { 2 -> "AA"; 1 -> "Aa"; else -> "aa" })
+        if (shift == 1) shift = 0
+    }
+
     override fun onDetachedFromWindow() { removeCallbacks(micLong); removeCallbacks(repeat); removeCallbacks(longPress); super.onDetachedFromWindow() }
 
     private fun release() {
         val h = down ?: return
         removeCallbacks(repeat); removeCallbacks(longPress)
         val p = popup
-        down = null; popup = null; pointer = -1
+        val swipe = swiping
+        down = null; popup = null; pointer = -1; swiping = false
         when {
+            swipe -> swiped()
             p != null -> { ime.text(p[sel]); if (shift == 1) shift = 0 }
             h.key.code == Key.DEL || (h.key.code == Key.SPACE && dragged) -> {}
             else -> fire(h.key)

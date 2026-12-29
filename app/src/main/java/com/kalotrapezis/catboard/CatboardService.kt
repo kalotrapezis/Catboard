@@ -56,6 +56,7 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
     private val smart get() = !private && !password && !plainField
 
     // suggestions and autocorrect
+    // typed "": a swiped word, taken back whole
     private class Fix(val typed: String, val fixed: String, val sep: String)
     private var lastFix: Fix? = null  // ⌫ right after an autocorrect puts the typed word back
     private var current: Suggestion? = null
@@ -276,6 +277,27 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         lastFix = null; lastSpace = 0
     }
 
+    override fun swipes() = smart && WordStore.typing != null
+
+    /** A swiped word goes in, a space before it if it needs one; the strip offers the others, and ⌫ at once takes it all back. */
+    override fun swipe(path: List<Pt>, keys: Map<Char, Pt>, like: String) {
+        val ic = currentInputConnection ?: return
+        val words = WordStore.typing?.swiped(path, keys).orEmpty()
+        if (words.isEmpty()) return
+        var form = like
+        val before = ic.getTextBeforeCursor(1, 0)?.lastOrNull()
+        if (before != null && (before.isLetterOrDigit() || before in ".,;:!?…)»")) {
+            text(" ") // as if typed: the word before it is corrected and counted
+            if (form == "aa" && caps()) form = "Aa" // the space began a sentence
+        }
+        val shown = words.map { Typing.cased(it, form) }
+        ic.commitText(shown[0], 1)
+        lastFix = Fix("", shown[0], ""); lastSpace = 0
+        asked++ // an answer on its way is for an older word
+        valueChoices = null; current = Suggestion(shown[0], shown, null)
+        keyboard?.bold = false; keyboard?.shown = shown
+    }
+
     override fun privacy() {
         val on = !prefs.getBoolean("private", false)
         prefs.edit().putBoolean("private", on).apply()
@@ -341,7 +363,7 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         val ic = currentInputConnection
         if (f != null && ic != null && ic.getTextBeforeCursor(f.fixed.length + f.sep.length, 0)?.toString() == f.fixed + f.sep) {
             ic.beginBatchEdit(); ic.deleteSurroundingText(f.fixed.length + f.sep.length, 0); ic.commitText(f.typed, 1); ic.endBatchEdit()
-            WordStore.typing?.learn(f.typed) // the user meant it: never corrected again
+            if (f.typed.isNotEmpty()) WordStore.typing?.learn(f.typed) // the user meant it: never corrected again
             return
         }
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)

@@ -49,6 +49,10 @@ class Lexicon(private val speller: Speller?, freq: Sequence<String>) {
         return (same.sortedByDescending { it.count }.map { it.word } + near).filter { it != w.lowercase() }.distinct()
     }
 
+    /** The words whose first letter is in [first] and last in [last] (as [key] has them), each with its key. */
+    fun between(first: Set<Char>, last: Set<Char>): List<Pair<String, String>> =
+        entries.filter { it.key.length > 1 && it.key.first() in first && it.key.last() in last }.map { it.key to it.word }
+
     companion object {
         /** Lower case, no accents, σ for ς: how words are matched. */
         fun key(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
@@ -63,18 +67,37 @@ class Suggestion(val word: String, val shown: List<String>, val autocorrect: Str
 class Typing(private val el: Lexicon, private val en: Lexicon, private val learned: MutableMap<String, Int> = HashMap()) {
     private fun lex(w: String) = if (w.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.GREEK }) el else en
 
+    /** How common [w] is; the user's own words first among equals: each use counts like a common word's thousand. */
+    private fun rank(lex: Lexicon, w: String) = lex.count(w) + (learned[w.lowercase()] ?: 0) * 1_000_000L
+
     fun suggest(word: String): Suggestion {
         if (word.isEmpty()) return Suggestion(word, emptyList(), null)
         val lex = lex(word)
         val lower = word.lowercase()
         val mine = learned.keys.filter { it.startsWith(lower) && it != lower }.sortedByDescending { learned[it] }
-        // the user's own words first among equals: each use counts like a common word's thousand
-        fun rank(w: String) = lex.count(w) + (learned[w.lowercase()] ?: 0) * 1_000_000L
-        val completions = (mine + lex.complete(word, 8)).distinct().sortedByDescending(::rank)
+        val completions = (mine + lex.complete(word, 8)).distinct().sortedByDescending { rank(lex, it) }
         val valid = lex.valid(word) || learned.containsKey(lower)
         val fix = if (valid) null else lex.corrections(word).firstOrNull()?.takeIf { word.length >= 3 || Lexicon.key(it) == Lexicon.key(word) }
         val shown = (listOf(fix ?: word) + completions + (if (valid) emptyList() else lex.corrections(word).drop(1))).distinct().take(3)
         return Suggestion(word, shown.map { cased(it, word) }, fix?.let { cased(it, word) })
+    }
+
+    /** The words the finger's [path] over the layout's [keys] (letter → centre) most likely wrote, best first. */
+    fun swiped(path: List<Pt>, keys: Map<Char, Pt>, n: Int = 3): List<String> {
+        if (path.size < 2 || keys.isEmpty()) return emptyList()
+        val lex = lex(keys.keys.first().toString())
+        fun near(p: Pt) = keys.filterValues { Swipe.dist(it, p) <= Swipe.REACH }.keys.map { Lexicon.key(it.toString()).first() }.toSet()
+        val first = near(path.first()); val last = near(path.last())
+        val mine = learned.keys.map { w -> Lexicon.key(w).filter { it.isLetter() } to w }
+            .filter { (k, _) -> k.length > 1 && k.first() in first && k.last() in last && k.all { it in keys } }
+        val even = Swipe.even(path)
+        return (mine + lex.between(first, last)).distinctBy { it.second }.mapNotNull { (k, w) ->
+            val line = k.map { keys[it] ?: return@mapNotNull null }
+            val count = rank(lex, w)
+            // the last ς has a key of its own, but the finger may as well end on σ
+            val ends = listOfNotNull(line, keys['ς']?.takeIf { w.endsWith('ς') }?.let { line.dropLast(1) + it })
+            w to ends.minOf { Swipe.misfit(even, it, count) }
+        }.sortedBy { it.second }.take(n).map { it.first }
     }
 
     /** A word the user kept: counted, and never corrected again. */
