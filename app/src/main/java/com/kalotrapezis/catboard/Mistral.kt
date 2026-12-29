@@ -166,6 +166,17 @@ Lists (words for a drawing game, names, ideas): only the items, in the form aske
     private fun JSONArray?.strings() = if (this == null) emptyList() else (0 until length()).map { optString(it) }
 }
 
+/** What hears the user: Voxtral ([Live]) or the phone's own recognizer ([AndroidLive]). Callbacks on the main thread. */
+interface Ears {
+    fun start()
+    /** The phrase heard so far, taken as if the speaker had paused. */
+    fun cut(): String
+    /** Stop, with the rest of the phrase to [done] once it is in. */
+    fun finish(done: (String) -> Unit)
+    /** Stop outright: late words go nowhere. */
+    fun end()
+}
+
 /**
  * The microphone streamed to Voxtral realtime over a WebSocket that carries the key (Tetra's AssistantLive): [heard] gets the
  * phrase so far, [turn] the whole phrase when the speaker pauses. Callbacks run on the main thread. [lang] "" lets Voxtral detect.
@@ -178,7 +189,7 @@ class Live(
     private val level: (Float) -> Unit,
     private val failed: (String) -> Unit,
     private val ready: () -> Unit, // connected, and what was said while connecting sent
-) {
+) : Ears {
     @Volatile private var open = true
     @Volatile private var finished = false // after finish(): nothing more from this session reaches the panel
     private var last: ((String) -> Unit)? = null // main thread: who gets the rest of the phrase once Voxtral is done
@@ -189,7 +200,7 @@ class Live(
     private var configured = false          // guarded by early
     private val main = Handler(Looper.getMainLooper())
 
-    fun start() {
+    override fun start() {
         val request = Request.Builder().url("wss://api.mistral.ai/v1/audio/transcriptions/realtime?model=${Mistral.REALTIME}")
             .header("Authorization", "Bearer $key").build()
         socket = CLIENT.newWebSocket(request, object : WebSocketListener() {
@@ -252,13 +263,13 @@ class Live(
     }
 
     /** Takes the phrase heard so far, as if the speaker had paused (Enter pressed mid-phrase). */
-    fun cut(): String = synchronized(text) { text.toString().trim().also { text.clear() } }
+    override fun cut(): String = synchronized(text) { text.toString().trim().also { text.clear() } }
 
     /**
      * Stop (the user, 28 Nov: short sentences lost their end): the mic stops at once, but Voxtral, about half a second behind,
      * gets up to 2.5 s to send the words still on their way; [done] then gets the whole rest of the phrase.
      */
-    fun finish(done: (String) -> Unit) {
+    override fun finish(done: (String) -> Unit) {
         if (!open) { done(cut()); return }
         open = false; last = done
         socket?.send("""{"type":"input_audio.end"}""")
@@ -272,7 +283,7 @@ class Live(
         d(cut())
     }
 
-    fun end() {
+    override fun end() {
         if (!open) return
         open = false; finished = true // ended outright (the field closed): late words go nowhere
         socket?.send("""{"type":"input_audio.end"}""")

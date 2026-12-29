@@ -21,6 +21,9 @@
     <string name="clips_empty">Text you copy shows here. Long-press to pin.</string>
     <string name="ai_emoji">Emoji in bubbles</string>
     <string name="voice_first">Open with voice instead of the keyboard</string>
+    <string name="android_voice">Voice typing with Android\'s own recognizer instead of Mistral (no key; text goes in as heard. Offline if the language is downloaded, else the sound may go to Google)</string>
+    <string name="no_android_voice">This phone has no speech recognizer</string>
+    <string name="no_android_lang">Android\'s recognizer does not have %1$s: download it in its settings</string>
     <string name="private_on">Private: nothing learnt, nothing sent</string>
     <string name="private_tab">This is a private tab: Catboard stays private here</string>
     <string name="autocorrect">Auto-correction (a space puts the likely word in; ⌫ right after undoes it)</string>

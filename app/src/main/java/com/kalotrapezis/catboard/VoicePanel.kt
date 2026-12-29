@@ -47,7 +47,9 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
     private val mic = ImageView(svc)
     private val cat = ImageView(svc).apply { setImageResource(R.drawable.cat) }
 
-    private var live: Live? = null
+    private var live: Ears? = null
+    /** The phone's own recognizer instead of Voxtral: what it hears goes in as heard, nothing to Mistral. */
+    private val phoneVoice get() = prefs.getBoolean("androidVoice", false)
     private val pending = ArrayDeque<String>() // phrases heard, waiting for their correction, in order
     private var partial = ""                   // the phrase being heard now
     private val liveText = TextView(svc)       // the phrase as heard, until its correction goes into the field
@@ -225,11 +227,13 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
         val key = prefs.getString("key", "").orEmpty()
         when {
             svc.private -> say(svc.getString(R.string.private_on)) // the pill in private: nothing heard, nothing sent
-            key.isBlank() -> { CatLog.i("listen: no key"); say(svc.getString(R.string.no_key)) }
+            key.isBlank() && !phoneVoice -> { CatLog.i("listen: no key"); say(svc.getString(R.string.no_key)) }
             svc.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> { CatLog.i("listen: no mic permission"); say(svc.getString(R.string.no_mic)) }
             else -> {
-                CatLog.i("listen lang='$voxtralLang'")
-                live = Live(key, voxtralLang, ::heard, ::turn, ::level, ::failed, ::ready).also { it.start() }
+                CatLog.i("listen lang='$voxtralLang' phone=$phoneVoice")
+                // Android hears one language at a time: with both on, Greek
+                live = (if (phoneVoice) AndroidLive(svc, if (greek) "el-GR" else "en-US", ::heard, ::turn, ::level, ::failed, ::ready)
+                    else Live(key, voxtralLang, ::heard, ::turn, ::level, ::failed, ::ready)).also { it.start() }
                 stillListening()
                 status.text = svc.getString(R.string.connecting); micStyle(true) // not say(): no toast in the pill for it
             }
@@ -307,7 +311,7 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
         say(svc.getString(R.string.speak)); micStyle(true, ready = true)
     }
 
-    private fun failed(m: String) { CatLog.e("voxtral: $m"); live = null; micStyle(false); say(m) }
+    private fun failed(m: String) { CatLog.e("voice: $m"); live = null; micStyle(false); say(m) }
 
     // --- the field
 
@@ -379,6 +383,7 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
 
     /** Corrects [raw] (null: only new bubbles for the text as it is) on the one worker, so answers come back in order. */
     private fun ask(context: String, raw: String?, avoid: List<String> = emptyList()) {
+        if (phoneVoice) { if (raw != null) answered(raw, Result.success(Polished(raw, emptyList()))); return }
         val key = prefs.getString("key", "").orEmpty()
         val g = gen
         val emoji = prefs.getBoolean("aiEmoji", false)
@@ -442,6 +447,7 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
     fun ask(typed: String? = null, done: () -> Unit = {}) {
         if (svc.private) { say(svc.getString(R.string.private_on)); done(); return }
         if (typed != null) { askCat(typed, true, done); return }
+        if (prefs.getString("key", "").isNullOrBlank()) { say(svc.getString(R.string.no_key)); done(); return } // before listening for nothing
         asking = true
         if (live == null) start()
         if (live != null) say(svc.getString(R.string.ask_hint)) else asking = false

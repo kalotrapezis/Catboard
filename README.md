@@ -13,8 +13,12 @@ Suggestions and autocorrect on the phone; voice and AI through your own Mistral 
 - **Suggestions that fix accents.** Type *καλημερα* and get *καλημέρα*. Completions come from 50 000 common words in
   each language. Space puts the likely word in, and backspace right after puts back what you typed. Words you keep
   rank higher and are never corrected again. Two spaces put in a full stop.
+- **Swipe to write.** Slide a finger from letter to letter and lift: the word goes in with its accents and a space before
+  it. The strip offers the next two guesses, and backspace right after takes the whole word back. It uses the same words
+  on the phone as the suggestions.
 - **Voice typing that writes properly.** Tap the mic and speak. Mistral's Voxtral hears you live, and each phrase is
   then corrected for punctuation, accents and names before it goes into the field. A long press opens the voice panel.
+  Without a key, a switch in the settings uses Android's own speech recognizer instead; its text goes in as heard.
 - **The cat.** Select text and tap the cat to have it rewritten as you ask, or tap it and say what to write. *AI fix*
   tidies what you dictated.
 - **Remembers fields, not just words.** Web addresses, each app's searches, names and emails are offered again from the
@@ -46,7 +50,10 @@ tabs do, address bar included).
 - if you turn on *Screen context* (an accessibility service), the visible text of the app you type in, so names and the
   topic come out right.
 
-Suggestions, autocorrect, the clipboard and the history stay on the phone.
+With Android's recognizer on, dictation sends nothing to Mistral. Android uses the language downloaded on the phone when
+there is one; otherwise the sound may go to the recognizer's maker, usually Google.
+
+Suggestions, swiping, autocorrect, the clipboard and the history stay on the phone.
 
 ## Install
 

@@ -20,6 +20,9 @@
     <string name="clips_empty">Ό,τι αντιγράφεις εμφανίζεται εδώ. Πάτα παρατεταμένα για καρφίτσωμα.</string>
     <string name="ai_emoji">Emoji στις προτάσεις</string>
     <string name="voice_first">Άνοιγμα με τη φωνή αντί για το πληκτρολόγιο</string>
+    <string name="android_voice">Φωνητική πληκτρολόγηση με την αναγνώριση του Android αντί για τη Mistral (χωρίς κλειδί· το κείμενο μπαίνει όπως ακούστηκε. Εκτός σύνδεσης αν έχει κατέβει η γλώσσα, αλλιώς ο ήχος μπορεί να πάει στην Google)</string>
+    <string name="no_android_voice">Αυτό το κινητό δεν έχει αναγνώριση ομιλίας</string>
+    <string name="no_android_lang">Η αναγνώριση του Android δεν έχει %1$s: κατέβασέ τη από τις ρυθμίσεις της</string>
     <string name="private_on">Ιδιωτικά: τίποτα δεν μαθαίνεται, τίποτα δεν στέλνεται</string>
     <string name="private_tab">Ιδιωτική καρτέλα: εδώ το Catboard μένει ιδιωτικό</string>
     <string name="autocorrect">Αυτόματη διόρθωση (το κενό βάζει την πιθανή λέξη· το ⌫ αμέσως μετά την αναιρεί)</string>
