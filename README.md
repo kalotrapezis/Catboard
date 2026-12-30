@@ -24,6 +24,7 @@ Suggestions and autocorrect on the phone; voice and AI through your own Mistral 
 - **Remembers fields, not just words.** Web addresses, each app's searches, names and emails are offered again from the
   first letter, on the phone, without asking Mistral.
 - **Clipboard and emoji** in the keyboard's place. Long-press a copied text to pin it.
+- **A small floating keyboard** (a setting), as wide as a phone's, over the app on a tablet. Drag it by the bar under it.
 - **With a hardware keyboard**, a small floating bar takes the keyboard's place: suggestions, punctuation, the mic and
   the cat, docked at the bottom or on a side. Its keyboard button brings the on-screen keyboard back.
 

@@ -47,6 +47,7 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
     private var lastSpace = 0L
 
     private var pill: Pill? = null
+    private var floating: Floating? = null
     private var password = false
     private val prefs by lazy { getSharedPreferences("catboard", MODE_PRIVATE) }
     private var incognito = false     // the field asks not to be learnt from: a browser's private tab
@@ -71,10 +72,15 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         it.keyboard == Configuration.KEYBOARD_QWERTY && it.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
     }
 
+    /** The small keyboard over the app, as the setting asks, where the screen is tall enough for it (not a phone on its side). */
+    private fun floats() = prefs.getBoolean("floating", false) && resources.configuration.screenHeightDp >= 480
+    /** How wide the keyboard is, in pixels. */
+    val keysWidth get() = resources.displayMetrics.run { if (floating != null) minOf((Floating.WIDTH * density).toInt(), widthPixels) else widthPixels }
+
     // the pill shows with a hardware keyboard (Android hides keyboards then), but not in a password field; in private too,
     // its voice and cat silent there: hidden in private, nothing came back, not even the on-screen keyboard (the user, 2 Dec)
     override fun onEvaluateInputViewShown() = softAnyway || if (hardware()) !password else super.onEvaluateInputViewShown()
-    override fun onEvaluateFullscreenMode() = !softAnyway && !hardware() && super.onEvaluateFullscreenMode()
+    override fun onEvaluateFullscreenMode() = !softAnyway && !hardware() && !floats() && super.onEvaluateFullscreenMode()
     // Android turns down an app's implicit "show" while a hardware keyboard is attached, and then counts the keyboard as shown:
     // no pill, and tapping the field did not bring it back (the user, 2 Dec, the tablet)
     override fun onShowInputRequested(flags: Int, configChange: Boolean) =
@@ -97,10 +103,10 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         updateInputViewShown()
     }
 
-    /** The pill covers nothing: the app keeps its size and gets every touch outside the pill. */
+    /** The pill and the floating keyboard: the app keeps its size and gets every touch outside them. */
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
-        val p = pill ?: return
+        val p = pill ?: floating ?: return
         val h = window.window?.decorView?.height ?: return
         val top = p.appBottom() ?: h // at the bottom the app is pushed up over the bar; on a side it keeps the whole screen
         outInsets.contentTopInsets = top; outInsets.visibleTopInsets = top
@@ -117,16 +123,19 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
             window.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             return Pill(this, v).also { pill = it }
         }
-        pill = null
-        window.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        pill = null; floating = null
+        window.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, if (floats()) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT)
         val k = KeyboardView(this, this).also { keyboard = it }
         val v = VoicePanel(this).also { voice = it; it.visibility = View.GONE; it.onMic = { s -> k.micState = s } }
         val p = Picker(this).also { picker = it; it.visibility = View.GONE }
-        return FrameLayout(this).apply {
+        val frame = FrameLayout(this).apply {
             setBackgroundColor(k.pal.bg)
             addView(k)
             addView(p, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, k.fullHeight))
             addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        }
+        if (floats()) return Floating(this, frame).also { floating = it }
+        return frame.apply {
             // above the gesture bar, where Android draws it inside the keyboard's window
             setOnApplyWindowInsetsListener { view, insets ->
                 // the bar with ˅ and 🌐 Android draws in the keyboard's window counts as tappable, not as navigation (63 vs 126 px)
@@ -139,7 +148,8 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         // Android 15+: no system bar of ˅ and 🌐 under Catboard; it has its own globe and hide (the user, 28 Nov)
         if (Build.VERSION.SDK_INT >= 35) window.window?.insetsController?.hide(WindowInsets.Type.captionBar())
-        if (hardware() != (pill != null)) setInputView(onCreateInputView()) // the pill setting changed, or the keyboard was missed
+        // the pill's or the floating keyboard's setting changed, or the hardware keyboard was missed
+        if (hardware() != (pill != null) || pill == null && floats() != (floating != null)) setInputView(onCreateInputView())
         if (pill != null) { refresh(); return } // the pill is the same in every field
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         val numbers = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
@@ -277,13 +287,18 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         lastFix = null; lastSpace = 0
     }
 
-    override fun swipes() = smart && WordStore.typing != null
+    override fun swipes() = smart
 
     /** A swiped word goes in, a space before it if it needs one; the strip offers the others, and ⌫ at once takes it all back. */
     override fun swipe(path: List<Pt>, keys: Map<Char, Pt>, like: String) {
         val ic = currentInputConnection ?: return
+        val typing = WordStore.typing
+        if (typing == null) { // a few seconds after the keyboard starts
+            CatLog.i("swipe: words not loaded yet")
+            android.widget.Toast.makeText(this, R.string.words_loading, android.widget.Toast.LENGTH_SHORT).show(); return
+        }
         val began = SystemClock.uptimeMillis()
-        val words = WordStore.typing?.swiped(path, keys).orEmpty()
+        val words = typing.swiped(path, keys)
         CatLog.i("swipe: ${path.size} points, ${words.size} words, ${SystemClock.uptimeMillis() - began} ms")
         if (words.isEmpty()) return
         var form = like
@@ -472,14 +487,16 @@ object WordStore {
         val app = c.applicationContext
         Thread({
             runCatching {
+                val began = SystemClock.uptimeMillis()
                 java.io.File(app.filesDir, "learned.txt").takeIf { it.isFile }?.forEachLine { l ->
                     l.split('\t').takeIf { it.size == 2 }?.let { (w, n) -> learned[w] = n.toIntOrNull() ?: 1 }
                 }
                 fun lex(lang: String, dic: String) = Lexicon(
                     Speller(app.assets.open("dictionaries/$dic.aff").readBytes(), app.assets.open("dictionaries/$dic.dic").readBytes(), lang),
                     app.assets.open("freq/$lang.txt").bufferedReader().readLines().asSequence())
-                typing = Typing(lex("el", "el_GR"), lex("en", "en_US"), learned)
-                CatLog.i("words loaded")
+                val en = java.util.concurrent.CompletableFuture.supplyAsync { lex("en", "en_US") } // both at once: half the wait
+                typing = Typing(lex("el", "el_GR"), en.get(), learned)
+                CatLog.i("words loaded in ${SystemClock.uptimeMillis() - began} ms")
             }.onFailure { CatLog.e("words", it) }
         }, "catboard-words").start()
     }

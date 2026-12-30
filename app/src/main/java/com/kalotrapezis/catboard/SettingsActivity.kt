@@ -43,6 +43,11 @@ class SettingsActivity : Activity() {
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("pill", on).apply() }
         })
         col.addView(Switch(this).apply {
+            text = getString(R.string.floating); isChecked = prefs.getBoolean("floating", false)
+            setPadding(0, (12 * dp).toInt(), 0, (12 * dp).toInt())
+            setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("floating", on).apply() }
+        })
+        col.addView(Switch(this).apply {
             text = getString(R.string.number_row); isChecked = prefs.getBoolean("numberRow", false)
             setPadding(0, (12 * dp).toInt(), 0, (12 * dp).toInt())
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("numberRow", on).apply() }

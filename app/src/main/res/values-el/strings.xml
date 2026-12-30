@@ -27,6 +27,9 @@
     <string name="private_tab">Ιδιωτική καρτέλα: εδώ το Catboard μένει ιδιωτικό</string>
     <string name="autocorrect">Αυτόματη διόρθωση (το κενό βάζει την πιθανή λέξη· το ⌫ αμέσως μετά την αναιρεί)</string>
     <string name="pill_setting">Αιωρούμενη μπάρα με φυσικό πληκτρολόγιο</string>
+    <string name="floating">Μικρό πληκτρολόγιο που αιωρείται· το μετακινεί η μπάρα από κάτω του</string>
+    <string name="move_keyboard">Μετακίνηση πληκτρολογίου</string>
+    <string name="words_loading">Οι λέξεις φορτώνουν ακόμα, δοκίμασε ξανά σε λίγο</string>
     <string name="number_row">Σειρά αριθμών</string>
     <string name="ask_hint">🐱 Πες στη γάτα τι να γράψει ή ρώτα την κάτι…</string>
     <string name="history">Ιστορικό</string>

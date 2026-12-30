@@ -28,6 +28,9 @@
     <string name="private_tab">This is a private tab: Catboard stays private here</string>
     <string name="autocorrect">Auto-correction (a space puts the likely word in; ⌫ right after undoes it)</string>
     <string name="pill_setting">Floating pill with a hardware keyboard</string>
+    <string name="floating">Small floating keyboard, moved by the bar under it</string>
+    <string name="move_keyboard">Move the keyboard</string>
+    <string name="words_loading">The words are still loading, try again in a moment</string>
     <string name="number_row">Number row</string>
     <string name="ask_hint">🐱 Tell the cat what to write, or ask it something…</string>
     <string name="lang_el">Ελληνικά</string>

@@ -21,7 +21,7 @@ object CatLog {
         file = File(c.applicationContext.filesDir, "catboard.log")
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e -> e("crash in ${t.name}", e); previous?.uncaughtException(t, e) }
-        i("start")
+        i("start ${c.packageManager.getPackageInfo(c.packageName, 0).versionName}, Android ${android.os.Build.VERSION.SDK_INT}")
     }
 
     fun i(m: String) { android.util.Log.i("Catboard", m); write("I", m) }
