@@ -77,6 +77,7 @@ class Typing(private val el: Lexicon, private val en: Lexicon, private val learn
     /** What [n] words may come after [word]. */
     fun next(word: String, n: Int): List<String> =
         if (word.isEmpty()) emptyList() else (mineNext(word) + next[word.lowercase()].orEmpty().split(' ')).filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(n)
+            .map { if (it == "i") "I" else it }
 
     /** [follow]: what usually comes after the word before it; those that fit are first. */
     fun suggest(word: String, n: Int = 3, follow: List<String> = emptyList()): Suggestion {

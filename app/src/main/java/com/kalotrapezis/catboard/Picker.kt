@@ -92,7 +92,7 @@ class Picker(private val svc: CatboardService) : LinearLayout(svc) {
         val cell = (svc.keysWidth - px(16)) / 8 - px(6)
         list.forEach { e ->
             addView(TextView(svc).apply {
-                text = e; textSize = 26f; gravity = Gravity.CENTER; minWidth = cell; width = cell
+                text = e; textSize = 26f; setTextColor(pal.text); gravity = Gravity.CENTER; minWidth = cell; width = cell
                 setOnClickListener { svc.text(e); remember(e) }
             })
         }

@@ -37,6 +37,7 @@ class WordsTest {
     @Test fun whatUsuallyComesNext() {
         assertEquals("Άννα", typing.next("καλή", 5).first()) // the user's own habit
         assertTrue(typing.next("good", 8).toString(), "morning" in typing.next("Good", 8))
+        assertTrue("I" in typing.next("that", 8))
         assertEquals(emptyList<String>(), typing.next("", 5))
         assertTrue(typing.suggest("λ").shown.none { it == "λόγο" }); assertEquals("λόγο", typing.suggest("λ", 3, listOf("λόγο")).shown[1])
     }

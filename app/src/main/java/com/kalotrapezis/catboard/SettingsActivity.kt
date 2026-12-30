@@ -153,7 +153,10 @@ class SettingsActivity : Activity() {
     /** One of the values of [pref]: picking it lets go of the others. */
     private fun ViewGroup.choice(pref: String, default: String, value: String, title: String, note: Int) {
         val dot = RadioButton(context)
-        toggle(dot, title, getString(note), { prefs.getString(pref, default) == value }) { prefs.edit().putString(pref, value).apply() }
+        toggle(dot, title, getString(note), { prefs.getString(pref, default) == value }) {
+            prefs.edit().putString(pref, value).apply()
+            currentFocus?.let { getSystemService(InputMethodManager::class.java).restartInput(it) } // an open keyboard takes its new shape now
+        }
     }
 
     private fun ViewGroup.switch(pref: String, default: Boolean, title: Int, note: Int = 0) =
@@ -199,7 +202,7 @@ class SettingsActivity : Activity() {
 
     @SuppressLint("SetTextI18n")
     private fun field(hint: String) = EditText(this).apply {
-        this.hint = hint; textSize = 16f; setTextColor(pal.text); setHintTextColor(pal.hint)
+        this.hint = hint; textSize = 16f; typeface = android.graphics.Typeface.DEFAULT; setTextColor(pal.text); setHintTextColor(pal.hint)
         minHeight = px(48); setPadding(px(14), px(10), px(14), px(10))
         background = GradientDrawable().apply { cornerRadius = 12 * dp; setColor(pal.bg) }
     }

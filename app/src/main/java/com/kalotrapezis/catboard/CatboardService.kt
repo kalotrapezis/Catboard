@@ -83,7 +83,8 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
     // the pill shows with a hardware keyboard (Android hides keyboards then), but not in a password field; in private too,
     // its voice and cat silent there: hidden in private, nothing came back, not even the on-screen keyboard (the user, 2 Dec)
     override fun onEvaluateInputViewShown() = softAnyway || if (hardware()) !password else super.onEvaluateInputViewShown()
-    override fun onEvaluateFullscreenMode() = !softAnyway && !hardware() && !floats() && super.onEvaluateFullscreenMode()
+    // Android's own text box over the app, only where the keyboard leaves no room for the app's: a phone on its side, not a tablet
+    override fun onEvaluateFullscreenMode() = !softAnyway && !hardware() && resources.configuration.screenHeightDp < 480 && super.onEvaluateFullscreenMode()
     // Android turns down an app's implicit "show" while a hardware keyboard is attached, and then counts the keyboard as shown:
     // no pill, and tapping the field did not bring it back (the user, 2 Dec, the tablet)
     override fun onShowInputRequested(flags: Int, configChange: Boolean) =
