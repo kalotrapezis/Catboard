@@ -282,7 +282,9 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
     /** A swiped word goes in, a space before it if it needs one; the strip offers the others, and ⌫ at once takes it all back. */
     override fun swipe(path: List<Pt>, keys: Map<Char, Pt>, like: String) {
         val ic = currentInputConnection ?: return
+        val began = SystemClock.uptimeMillis()
         val words = WordStore.typing?.swiped(path, keys).orEmpty()
+        CatLog.i("swipe: ${path.size} points, ${words.size} words, ${SystemClock.uptimeMillis() - began} ms")
         if (words.isEmpty()) return
         var form = like
         val before = ic.getTextBeforeCursor(1, 0)?.lastOrNull()
@@ -363,7 +365,7 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         val ic = currentInputConnection
         if (f != null && ic != null && ic.getTextBeforeCursor(f.fixed.length + f.sep.length, 0)?.toString() == f.fixed + f.sep) {
             ic.beginBatchEdit(); ic.deleteSurroundingText(f.fixed.length + f.sep.length, 0); ic.commitText(f.typed, 1); ic.endBatchEdit()
-            if (f.typed.isNotEmpty()) WordStore.typing?.learn(f.typed) // the user meant it: never corrected again
+            if (f.typed.isEmpty()) CatLog.i("swipe: taken back") else WordStore.typing?.learn(f.typed) // the user meant it: never corrected again
             return
         }
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
