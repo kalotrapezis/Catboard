@@ -1,0 +1,2 @@
+What usually follows a word: "word<TAB>its commonest followers". Counted from ParaCrawl 5.1 English-Greek (https://paracrawl.eu, packaging CC0),
+ranked with the word frequencies in ../freq towards spoken language, vulgar words left out, and a few everyday greetings added by hand. Counts only; no sentence of the corpus is here.

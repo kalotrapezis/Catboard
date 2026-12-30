@@ -9,9 +9,13 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- the phone's own speech recognizer -->
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
 
+    <!-- cleartext: the user's own AI server at home is usually plain http; every other address is https in the code -->
     <application
+        android:usesCleartextTraffic="true"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">

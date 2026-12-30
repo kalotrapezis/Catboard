@@ -23,6 +23,7 @@ android {
 }
 
 dependencies {
-    implementation("com.squareup.okhttp3:okhttp:4.12.0") // Voxtral realtime's WebSocket
+    implementation("com.squareup.okhttp3:okhttp:4.12.0") // live transcription's WebSocket
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // Android's own, only a stub in unit tests
 }

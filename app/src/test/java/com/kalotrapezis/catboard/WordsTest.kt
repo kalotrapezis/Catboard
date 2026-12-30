@@ -13,7 +13,8 @@ class WordsTest {
         private fun lex(lang: String, dic: String) = Lexicon(
             Speller(File(assets, "dictionaries/$dic.aff").readBytes(), File(assets, "dictionaries/$dic.dic").readBytes(), lang),
             File(assets, "freq/$lang.txt").readLines().asSequence())
-        val typing by lazy { Typing(lex("el", "el_GR"), lex("en", "en_US")) }
+        private val next by lazy { listOf("el", "en").flatMap { File(assets, "next/$it.txt").readLines() }.associate { it.substringBefore('\t') to it.substringAfter('\t') } }
+        val typing by lazy { Typing(lex("el", "el_GR"), lex("en", "en_US"), next = next, mineNext = { if (it == "καλή") listOf("Άννα") else emptyList() }) }
     }
 
     @Test fun greekAccentsAreCorrected() {
@@ -31,6 +32,14 @@ class WordsTest {
         assertNull(typing.suggest("καλημέρα").autocorrect)
         assertNull(typing.suggest("house").autocorrect)
         assertEquals("house", typing.suggest("house").shown.first())
+    }
+
+    @Test fun whatUsuallyComesNext() {
+        assertEquals("Άννα", typing.next("καλή", 5).first()) // the user's own habit
+        assertTrue(typing.next("good", 8).toString(), "morning" in typing.next("Good", 8))
+        assertTrue("I" in typing.next("that", 8))
+        assertEquals(emptyList<String>(), typing.next("", 5))
+        assertTrue(typing.suggest("λ").shown.none { it == "λόγο" }); assertEquals("λόγο", typing.suggest("λ", 3, listOf("λόγο")).shown[1])
     }
 
     @Test fun completionsAreCommonFirst() {

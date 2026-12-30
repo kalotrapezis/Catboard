@@ -23,7 +23,7 @@ import java.util.concurrent.Executors
 
 /**
  * Voice typing (the user's sketch, 21 Nov): empty at first; as the user talks, the phrase shows in the panel where the bubbles
- * were (they blur away), breathing while Mistral corrects it, and only the corrected phrase goes into the field, so nothing there
+ * were (they blur away), breathing while the AI corrects it, and only the corrected phrase goes into the field, so nothing there
  * flickers (the user, 21 Nov). Bubbles of fixes and continuations blur in and out as better ones come. AI fix corrects the field.
  */
 @SuppressLint("ViewConstructor")
@@ -31,10 +31,10 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
     private val dp = resources.displayMetrics.density
     private val pal = Palette(svc)
     private val prefs = svc.getSharedPreferences("catboard", 0)
-    // Greek and English, each a switch; both on: Voxtral detects and Mistral expects them mixed (the user, 21 Nov)
+    // Greek and English, each a switch; both on: the provider detects and the AI expects them mixed (the user, 21 Nov)
     private var greek = prefs.getBoolean("langEl", true)
     private var english = prefs.getBoolean("langEn", false)
-    private val voxtralLang get() = if (greek && english) "" else if (english) "en" else "el"
+    private val langs get() = listOfNotNull("el".takeIf { greek }, "en".takeIf { english })
     private val languages get() = if (greek && english) "Greek and English, often mixed: English words, names and addresses stay in English"
         else if (english) "English" else "Greek"
 
@@ -47,7 +47,7 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
     private val mic = ImageView(svc)
     private val cat = ImageView(svc).apply { setImageResource(R.drawable.cat) }
 
-    private var live: Live? = null
+    private var live: Ears? = null
     private val pending = ArrayDeque<String>() // phrases heard, waiting for their correction, in order
     private var partial = ""                   // the phrase being heard now
     private val liveText = TextView(svc)       // the phrase as heard, until its correction goes into the field
@@ -55,7 +55,7 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
     private var pulse: ValueAnimator? = null
     private var gen = 0                        // a new field drops the answers meant for the old one
     private var fixing = false
-    private val heardLog = ArrayDeque<String>() // the last phrases as Voxtral heard them, for AI fix to recover lost words
+    private val heardLog = ArrayDeque<String>() // the last phrases as they were heard, for AI fix to recover lost words
     private var enterAfter = false
     private var asking = false                 // the next phrase is a request to the cat, not dictation             // Enter was pressed while a phrase was still being corrected
     private val exec = EXEC
@@ -222,14 +222,17 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
     // --- listening
 
     fun start() {
-        val key = prefs.getString("key", "").orEmpty()
+        val phone = prefs.getString("voice", "mistral") == "android"
+        val wire = Wire.chosen(prefs, langs)
         when {
             svc.private -> say(svc.getString(R.string.private_on)) // the pill in private: nothing heard, nothing sent
-            key.isBlank() -> { CatLog.i("listen: no key"); say(svc.getString(R.string.no_key)) }
+            wire == null && !phone -> { CatLog.i("listen: no key"); say(svc.getString(R.string.no_voice_key)) }
             svc.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> { CatLog.i("listen: no mic permission"); say(svc.getString(R.string.no_mic)) }
             else -> {
-                CatLog.i("listen lang='$voxtralLang'")
-                live = Live(key, voxtralLang, ::heard, ::turn, ::level, ::failed, ::ready).also { it.start() }
+                CatLog.i("listen $langs with ${wire?.name ?: "Android"}")
+                // Android hears one language at a time: with both on, Greek
+                live = (if (wire == null) AndroidLive(svc, if (greek) "el-GR" else "en-US", ::heard, ::turn, ::level, ::failed, ::ready)
+                    else Live(wire, ::heard, ::turn, ::level, ::failed, ::ready)).also { it.start() }
                 stillListening()
                 status.text = svc.getString(R.string.connecting); micStyle(true) // not say(): no toast in the pill for it
             }
@@ -300,14 +303,14 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
         cat.animate().translationY(-f * 10 * dp).setDuration(110).start() // the cat perks up as it hears
     }
 
-    /** Voxtral is listening: the mic goes green, so the user knows to start talking (the user, 23 Nov). */
+    /** The provider is listening: the mic goes green, so the user knows to start talking (the user, 23 Nov). */
     private fun ready() {
         if (live == null) return
         CatLog.i("listen: ready")
         say(svc.getString(R.string.speak)); micStyle(true, ready = true)
     }
 
-    private fun failed(m: String) { CatLog.e("voxtral: $m"); live = null; micStyle(false); say(m) }
+    private fun failed(m: String) { CatLog.e("voice: $m"); live = null; micStyle(false); say(m) }
 
     // --- the field
 
@@ -352,7 +355,7 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
                 android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, android.text.InputType.TYPE_TEXT_VARIATION_PERSON_NAME)
     }
 
-    /** What kind of field the text goes to, for Mistral: no full stop in a search box (the user, 21 Nov). */
+    /** What kind of field the text goes to, for the AI: no full stop in a search box (the user, 21 Nov). */
     private fun field(): String {
         val info = svc.currentInputEditorInfo ?: return ""
         val v = info.inputType and android.text.InputType.TYPE_MASK_VARIATION
@@ -379,24 +382,25 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
 
     /** Corrects [raw] (null: only new bubbles for the text as it is) on the one worker, so answers come back in order. */
     private fun ask(context: String, raw: String?, avoid: List<String> = emptyList()) {
-        val key = prefs.getString("key", "").orEmpty()
+        // no AI chosen: the phrase goes in as heard
+        val ai = Brain.chosen(prefs) ?: run { if (raw != null) answered(raw, Result.success(Polished(raw, emptyList()))); return }
         val g = gen
         val emoji = prefs.getBoolean("aiEmoji", false)
         val field = field()
         val languages = languages
         exec.execute {
-            val r = runCatching { Mistral.polish(key, context, raw.orEmpty(), ScreenText.read(), emoji, field, languages, avoid) }
+            val r = runCatching { ai.polish(context, raw.orEmpty(), ScreenText.read(), emoji, field, languages, avoid) }
             main.post { if (g == gen) answered(raw, r) }
         }
     }
 
     private fun answered(raw: String?, r: Result<Polished>) {
-        r.exceptionOrNull()?.let { CatLog.e("polish", it); say(it.message ?: "Mistral") }
+        r.exceptionOrNull()?.let { CatLog.e("polish", it); say(it.message ?: "AI") }
         val p = r.getOrNull()
         if (raw != null) {
             pending.removeFirstOrNull()
             val text = p?.text ?: raw // offline or refused: the phrase as heard
-            CatLog.i("polished ${words(raw)} → ${words(text)} words${if (p == null) " (as heard: Mistral failed)" else ""}")
+            CatLog.i("polished ${words(raw)} → ${words(text)} words${if (p == null) " (as heard: the AI failed)" else ""}")
             svc.currentInputConnection?.let { ic -> if (text.isNotBlank()) ic.commitText(sep(ic.getTextBeforeCursor(1, 0), text) + text, 1) }
             // an address or search: once the app shows its own suggestions for what landed, bubbles again with them on screen
             if (text.isNotBlank() && wholeValue() && ScreenText.on) { val g = gen; main.postDelayed({ if (g == gen && pending.isEmpty()) ask(before(), null) }, 700) }
@@ -442,16 +446,16 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
     fun ask(typed: String? = null, done: () -> Unit = {}) {
         if (svc.private) { say(svc.getString(R.string.private_on)); done(); return }
         if (typed != null) { askCat(typed, true, done); return }
+        if (Brain.chosen(prefs) == null) { say(svc.getString(R.string.no_ai)); done(); return } // before listening for nothing
         asking = true
         if (live == null) start()
         if (live != null) say(svc.getString(R.string.ask_hint)) else asking = false
         done()
     }
 
-    /** The request to Mistral (with web search), the answer into the field: over the selection, or at the cursor. */
+    /** The request to the AI (with web search), the answer into the field: over the selection, or at the cursor. */
     private fun askCat(request: String, replace: Boolean, done: () -> Unit) {
-        val key = prefs.getString("key", "").orEmpty()
-        if (key.isBlank()) { say(svc.getString(R.string.no_key)); done(); return }
+        val ai = Brain.chosen(prefs) ?: run { say(svc.getString(R.string.no_ai)); done(); return }
         liveText.text = "🐱  $request"; liveText.post(::liveToEnd)
         if (!liveShown) { liveShown = true; liveText.visibility = View.VISIBLE; fade(liveText, true); flow.animate().alpha(0f).setDuration(200).start() }
         if (pulse == null) pulse = ValueAnimator.ofFloat(1f, 0.45f).apply {
@@ -460,11 +464,11 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
         }
         val g = gen; val context = before(); val field = field(); val languages = languages
         exec.execute {
-            val r = runCatching { Mistral.ask(key, request, context, field, ScreenText.read(), languages) }
+            val r = runCatching { ai.ask(request, context, field, ScreenText.read(), languages) }
             main.post {
                 done()
                 if (g == gen) {
-                    r.onFailure { CatLog.e("ask", it); say(it.message ?: "Mistral") }
+                    r.onFailure { CatLog.e("ask", it); say(it.message ?: "AI") }
                     r.getOrNull()?.takeIf { it.isNotBlank() }?.let { answer ->
                         svc.currentInputConnection?.let { ic ->
                             if (replace && !ic.getSelectedText(0).isNullOrEmpty()) ic.commitText(answer, 1)
@@ -484,7 +488,7 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
         if (pending.isEmpty()) svc.enter() else enterAfter = true
     }
 
-    // a minute with nothing heard: the mic stops, so a forgotten one does not drain the battery or the Mistral credit
+    // a minute with nothing heard: the mic stops, so a forgotten one does not drain the battery or the credit
     private val quiet = Runnable { if (live != null) { CatLog.i("listen: a minute of silence, stopping"); stop() } }
     private fun stillListening() { main.removeCallbacks(quiet); main.postDelayed(quiet, 60_000) }
 
@@ -499,6 +503,19 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
         if (n > 0) ic.deleteSurroundingText(n, 0)
     }
 
+    /** What the user might write next, from the AI, other than [avoid]: for the split keyboard's middle. [quiet]: not asked for, so a failure is not announced. */
+    fun phrases(avoid: List<String>, quiet: Boolean, then: (List<String>) -> Unit) {
+        val ai = Brain.chosen(prefs) ?: run { if (!quiet) say(svc.getString(R.string.no_ai)); return }
+        val context = before(); val emoji = prefs.getBoolean("aiEmoji", false); val field = field(); val languages = languages
+        exec.execute {
+            val r = runCatching { ai.polish(context, "", ScreenText.read(), emoji, field, languages, avoid) }
+            main.post {
+                r.onFailure { CatLog.e("phrases", it); if (!quiet) say(it.message ?: "AI") }
+                if (before() == context) r.getOrNull()?.bubbles?.filter { it.from == null }?.map { it.text }?.takeIf { it.isNotEmpty() }?.let(then) // typed meanwhile: too late
+            }
+        }
+    }
+
     fun aiFix(done: () -> Unit = {}) {
         if (svc.private) { say(svc.getString(R.string.private_on)); done(); return }
         if (fixing || pending.isNotEmpty()) { done(); return }
@@ -506,18 +523,17 @@ class VoicePanel(private val svc: CatboardService) : LinearLayout(svc) {
         val b = ic.getTextBeforeCursor(4000, 0)?.toString().orEmpty()
         val a = ic.getTextAfterCursor(4000, 0)?.toString().orEmpty()
         if ((b + a).isBlank()) { done(); return }
-        val key = prefs.getString("key", "").orEmpty()
-        if (key.isBlank()) { say(svc.getString(R.string.no_key)); done(); return }
+        val ai = Brain.chosen(prefs) ?: run { say(svc.getString(R.string.no_ai)); done(); return }
         fixing = true; fixButton.alpha = 0.4f
         val g = gen
         val field = field()
         val heard = heardLog.joinToString(" / ")
         exec.execute {
-            val r = runCatching { Mistral.fix(key, b + a, field, heard, ScreenText.read()) }
+            val r = runCatching { ai.fix(b + a, field, heard, ScreenText.read()) }
             main.post {
                 fixing = false; fixButton.alpha = 1f; done()
                 if (g != gen) return@post
-                r.onFailure { CatLog.e("fix", it); say(it.message ?: "Mistral") }
+                r.onFailure { CatLog.e("fix", it); say(it.message ?: "AI") }
                 val fixed = r.getOrNull()?.takeIf { it.isNotBlank() } ?: return@post
                 val ic2 = svc.currentInputConnection ?: return@post
                 // the user typed meanwhile: leave their text alone

@@ -7,7 +7,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 
 /**
- * Optional (the user switches it on in Accessibility): lets voice typing read the app under the keyboard, so Mistral knows
+ * Optional (the user switches it on in Accessibility): lets voice typing read the app under the keyboard, so the AI knows
  * the chat being answered. It reads only when asked, never passwords nor editable fields (the field typed in is sent anyway).
  */
 class ScreenText : AccessibilityService() {

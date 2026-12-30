@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -14,13 +15,18 @@ import kotlin.math.abs
 /**
  * The typing keyboard, drawn on one canvas like Gboard: a strip (settings, microphone) over four rows. A long press opens a
  * key's alternatives (accents, the top row's digit) to slide across; holding ⌫ repeats; sliding on space moves the cursor;
- * a second finger types the first finger's key (rolling). Two taps on shift lock it.
+ * a second finger types the first finger's key (rolling). Two taps on shift lock it. A finger that slides from letter to letter
+ * writes a word (Swipe), its trail drawn. [split]: a tablet's two halves, one at each edge; the suggestions go between them (Middle).
  */
 @SuppressLint("ViewConstructor")
-class KeyboardView(context: Context, private val ime: Ime) : View(context) {
+class KeyboardView(context: Context, private val ime: Ime, private val split: Boolean = false) : View(context) {
     interface Ime {
         fun text(s: String); fun delete(); fun enter(); fun cursor(right: Boolean)
         fun voice(); fun settings(); fun pickIme(); fun clipboard(); fun emoji()
+        /** May a slide over the letters write a word here (not in private, a password, an address)? */
+        fun swipes(): Boolean
+        /** The finger's [path] over the letters [keys], in key widths; the word in [like]'s case ("aa", "Aa", "AA"). */
+        fun swipe(path: List<Pt>, keys: Map<Char, Pt>, like: String)
         fun pick(i: Int); fun privacy(); fun aiFix(); fun cat(); fun hide(); fun voicePanel()
     }
 
@@ -28,7 +34,7 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
     // the tools on their own line, the suggestions under them (the user, 22 Nov)
     private val toolsH = 42 * dp
     private val sugH = 42 * dp
-    private val stripH = toolsH + sugH
+    private val stripH = toolsH + if (split) 0f else sugH
     private val rowH = 54 * dp
     private val gap = 3 * dp
     var pal = Palette(context)
@@ -69,11 +75,28 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
     private var numberRow = prefs.getBoolean("numberRow", false)
     private val keysH get() = (if (numberRow) 5 else 4) * rowH
     val fullHeight get() = (stripH + keysH + 2 * gap).toInt()
+    /** Without the tools' line. */
+    val keysHeight get() = (fullHeight - toolsH).toInt()
+    /** A letter's width; the keys count in it from 0 to 10, in the split keyboard five from each edge. */
+    private val unit get() = if (split) half(width, dp) / HALF else width / 10f
+    private fun units(x: Float) = when {
+        !split -> x / unit
+        x < width / 2f -> minOf(x / unit, 5.25f) // a finger over the gap is between the halves, however wide it is
+        else -> maxOf(10 - (width - x) / unit, 5.25f)
+    }
     /** A key's long-press letters; with the number row its digit is in that row instead. */
     private fun alts(k: Key) = if (numberRow && page == 0) k.alts.filterNot { it.isDigit() } else k.alts
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 5 * dp; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val touch = context.getSharedPreferences("touch", 0).let { p ->
+        Touch({ p.getString(it, null) }) { m -> p.edit().apply { for ((k, v) in m) putString(k, v) }.apply() }
+    }
+    private val form get() = "${(width / dp).toInt()}${if (split) "s" else ""}"
+    private val taps = ArrayList<Pt?>() // where the word's letters were tapped, for [landed]; null: from the long press
     private val sp = resources.displayMetrics.scaledDensity
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) =
@@ -84,12 +107,16 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
     private fun rows() = when (page) { 1 -> Layouts.symbols; 2 -> Layouts.more; else -> (if (numberRow) listOf(Layouts.digits) else emptyList()) + if (greek) Layouts.greek else Layouts.english }
 
     private fun layoutKeys() {
-        val unit = width / 10f
         hits = rows().flatMapIndexed { r, row ->
-            var x = (10 - row.sumOf { it.w.toDouble() }.toFloat()) / 2 * unit
+            var x = (10 - row.sumOf { it.w.toDouble() }.toFloat()) / 2
             val h = keysH / rows().size
             val top = stripH + r * h
-            row.map { k -> Hit(k, RectF(x, top, x + k.w * unit, top + h)).also { x += k.w * unit } }
+            row.flatMap { k ->
+                val a = x; x += k.w
+                fun hit(from: Float, to: Float, right: Boolean) = (if (right) width - 10 * unit else 0f).let { Hit(k, RectF(it + from * unit, top, it + to * unit, top + h)) }
+                if (split && k.code == Key.SPACE) listOf(hit(a, 5f, false), hit(5f, x, true)) // a space for each thumb
+                else listOf(hit(a, x, split && (a + x) / 2 > 5))
+            }
         }
         // six tools from the left, two from the right; on a narrow phone they share the width so none overlap
         val cell = minOf(56 * dp, width / 8f)
@@ -99,8 +126,9 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
         invalidate()
     }
 
-    /** A new field: numbers start on the symbols, a password hides the microphone (nothing typed there goes to Mistral). */
+    /** A new field: numbers start on the symbols, a password hides the microphone (nothing typed there goes to the AI). */
     fun reset(numbers: Boolean, password: Boolean) {
+        taps.clear()
         page = if (numbers) 1 else 0; shift = 0; micOn = !password
         val row = prefs.getBoolean("numberRow", false)
         if (row != numberRow) { numberRow = row; requestLayout() }
@@ -144,18 +172,20 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
             c.drawCircle(mic.centerX(), mic.centerY(), 18 * dp, fill); icon(c, R.drawable.mic, mic, if (micState > 0) pal.onAccent else pal.text, 22)
         }
         // the suggestions: middle, left, right
-        val third = width / 3f
-        val mid = toolsH + sugH / 2
-        if (private) text(c, "🔒  " + context.getString(R.string.private_on), width / 2f, mid, 13f, pal.hint)
-        else for ((slot, i) in listOf(1 to 0, 0 to 1, 2 to 2)) {
-            val w = shown.getOrNull(i) ?: continue
-            label.isFakeBoldText = i == 0 && bold
-            text(c, ellipsize(w, third - 16 * dp), third * slot + third / 2, mid, 16f, pal.text)
-            label.isFakeBoldText = false
-        }
-        if (!private && shown.isNotEmpty()) {
-            fill.color = pal.fn
-            for (x in listOf(third, third * 2)) c.drawRect(x - dp / 2, toolsH + 12 * dp, x + dp / 2, stripH - 12 * dp, fill)
+        if (!split) {
+            val third = width / 3f
+            val mid = toolsH + sugH / 2
+            if (private) text(c, "🔒  " + context.getString(R.string.private_on), width / 2f, mid, 13f, pal.hint)
+            else for ((slot, i) in listOf(1 to 0, 0 to 1, 2 to 2)) {
+                val w = shown.getOrNull(i) ?: continue
+                label.isFakeBoldText = i == 0 && bold
+                text(c, ellipsize(w, third - 16 * dp), third * slot + third / 2, mid, 16f, pal.text)
+                label.isFakeBoldText = false
+            }
+            if (!private && shown.isNotEmpty()) {
+                fill.color = pal.fn
+                for (x in listOf(third, third * 2)) c.drawRect(x - dp / 2, toolsH + 12 * dp, x + dp / 2, stripH - 12 * dp, fill)
+            }
         }
         for (h in hits) {
             val k = h.key
@@ -180,6 +210,11 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
                     if (alts(k).lastOrNull()?.isDigit() == true && page == 0) text(c, k.alts.last().toString(), r.right - 7 * dp, r.top + 10 * dp, 10f, pal.hint)
                 }
             }
+        }
+        if (swiping) {
+            val line = Path().apply { moveTo(trail[0].x, trail[0].y); for (p in trail) lineTo(p.x, p.y) }
+            stroke.color = pal.accent; c.drawPath(line, stroke)
+            return
         }
         val h = down ?: return
         val p = popup
@@ -221,6 +256,8 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
     // --- touch
 
     private var down: Hit? = null
+    private val trail = ArrayList<Pt>() // where the finger went since it landed on a letter, in pixels
+    private var swiping = false
     private var pointer = -1
     private var popup: List<String>? = null
     private val popRect = RectF()
@@ -257,9 +294,12 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
                     if (stripDown === mic) postDelayed(micLong, 400)
                     return true
                 }
-                keyAt(x, y)?.let { press(it, e.getPointerId(i), x) }
+                keyAt(x, y)?.let { press(it, e.getPointerId(i), x, y) }
             }
-            MotionEvent.ACTION_MOVE -> e.findPointerIndex(pointer).takeIf { it >= 0 }?.let { move(e.getX(it)) }
+            MotionEvent.ACTION_MOVE -> e.findPointerIndex(pointer).takeIf { it >= 0 }?.let { p ->
+                for (n in 0 until e.historySize) move(e.getHistoricalX(p, n), e.getHistoricalY(p, n))
+                move(e.getX(p), e.getY(p))
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 removeCallbacks(micLong)
                 stripDown?.let { s ->
@@ -271,18 +311,38 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
                 }
                 if (e.getPointerId(i) == pointer) release()
             }
-            MotionEvent.ACTION_CANCEL -> { removeCallbacks(micLong); removeCallbacks(repeat); removeCallbacks(longPress); down = null; popup = null; stripDown = null; invalidate() }
+            MotionEvent.ACTION_CANCEL -> { removeCallbacks(micLong); removeCallbacks(repeat); removeCallbacks(longPress); down = null; popup = null; swiping = false; stripDown = null; invalidate() }
         }
         return true
     }
 
-    private fun keyAt(x: Float, y: Float): Hit? {
+    /** The key meant by a tap at [px], [py]: the nearest, each letter where this user's finger usually lands for it. */
+    private fun keyAt(px: Float, py: Float): Hit? {
+        val y = (py - touch.off(form, Touch.ALL) * rowH).coerceAtLeast(stripH)
         val row = hits.filter { y >= it.rect.top && y < it.rect.bottom }.ifEmpty { hits.filter { it.rect.bottom == hits.last().rect.bottom } }
-        return row.minByOrNull { abs(it.rect.centerX() - x) }
+        return row.minByOrNull { abs(it.rect.centerX() + (if (page == 0 && letter(it.key)) touch.off(form, it.key.text[0]) * unit else 0f) - px) }
     }
 
-    private fun press(h: Hit, id: Int, x: Float) {
+    /** Kept only where words are learnt: not in a password. */
+    private fun tapped(p: Pt?) { if (page == 0 && ime.swipes()) taps += p }
+
+    /** The word's taps, once. */
+    fun taken(): List<Pt?> = taps.toList().also { taps.clear() }
+
+    /** The word [typed] with [taps] was meant as [meant]: how far from its keys the finger landed. */
+    fun landed(taps: List<Pt?>, typed: String, meant: String) {
+        if (taps.size != typed.length || page != 0) return
+        val aims = Touch.aims(typed, meant) ?: return
+        touch.learn(form, taps.zip(aims).mapNotNull { (t, c) ->
+            val k = hits.firstOrNull { letter(it.key) && it.key.text[0] == c }?.rect ?: return@mapNotNull null
+            if (t == null) null else Triple(c, (t.x - k.centerX()) / unit, (t.y - k.centerY()) / k.height())
+        })
+    }
+
+    private fun press(h: Hit, id: Int, x: Float, y: Float) {
         down = h; pointer = id; spaceX = x; dragged = false
+        if (h.key.code == Key.DEL) taps.removeLastOrNull()
+        trail.clear(); trail += Pt(x, y)
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         when {
             h.key.code == Key.DEL -> { ime.delete(); postDelayed(repeat, 400) }
@@ -293,7 +353,7 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
 
     private fun openPopup(h: Hit) {
         val p = alts(h.key).map { shown(it.toString()) }
-        val cell = width / 10f * 0.9f
+        val cell = unit * 0.9f
         val w = cell * p.size
         val left = (h.rect.centerX() - cell / 2).coerceAtMost(width - w).coerceAtLeast(0f)
         val top = (h.rect.top - rowH * 1.1f).coerceAtLeast(0f)
@@ -301,9 +361,15 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
         popup = p; sel = 0
     }
 
-    private fun move(x: Float) {
+    private fun move(x: Float, y: Float) {
         val h = down ?: return
         popup?.let { sel = ((x - popRect.left) / (popRect.width() / it.size)).toInt().coerceIn(0, it.size - 1); invalidate(); return }
+        if (page == 0 && letter(h.key)) {
+            trail += Pt(x, y)
+            // most of a key away: no longer a tap that slipped
+            if (!swiping && Swipe.dist(trail[0], trail.last()) > minOf(unit, rowH) * 0.8f && ime.swipes()) { swiping = true; removeCallbacks(longPress) }
+            if (swiping) invalidate()
+        }
         if (h.key.code == Key.SPACE) {
             val step = 12 * dp
             while (abs(x - spaceX) > step) {
@@ -313,17 +379,29 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
         }
     }
 
+    private fun letter(k: Key) = k.code == 0 && k.text[0].isLetter()
+
+    /** The trail and the letters' centres in key widths, each key as tall as on a phone: a tablet's wide ones are matched alike. */
+    private fun swiped() {
+        val tall = rowH / Swipe.ROW
+        val keys = hits.filter { letter(it.key) }.associate { it.key.text[0] to Pt(units(it.rect.centerX()), it.rect.centerY() / tall) }
+        ime.swipe(trail.map { Pt(units(it.x), it.y / tall) }, keys, when (shift) { 2 -> "AA"; 1 -> "Aa"; else -> "aa" })
+        if (shift == 1) shift = 0
+    }
+
     override fun onDetachedFromWindow() { removeCallbacks(micLong); removeCallbacks(repeat); removeCallbacks(longPress); super.onDetachedFromWindow() }
 
     private fun release() {
         val h = down ?: return
         removeCallbacks(repeat); removeCallbacks(longPress)
         val p = popup
-        down = null; popup = null; pointer = -1
+        val swipe = swiping
+        down = null; popup = null; pointer = -1; swiping = false
         when {
-            p != null -> { ime.text(p[sel]); if (shift == 1) shift = 0 }
+            swipe -> { taps.clear(); swiped() }
+            p != null -> { if (letter(h.key)) tapped(null); ime.text(p[sel]); if (shift == 1) shift = 0 }
             h.key.code == Key.DEL || (h.key.code == Key.SPACE && dragged) -> {}
-            else -> fire(h.key)
+            else -> { if (letter(h.key)) tapped(trail[0]); fire(h.key) }
         }
         invalidate()
     }
@@ -343,5 +421,11 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
             Key.ABC -> { page = 0; layoutKeys() }
             Key.LANG -> { greek = !greek; prefs.edit().putBoolean("greek", greek).apply(); page = 0; layoutKeys() }
         }
+    }
+
+    companion object {
+        private const val HALF = 5.5f // five letters and the half the middle rows are shifted by
+        /** How far a half of the split keyboard reaches from its edge, on a screen [w] wide: a thumb's reach. */
+        fun half(w: Int, dp: Float) = minOf(64 * dp, w * 0.068f) * HALF
     }
 }
