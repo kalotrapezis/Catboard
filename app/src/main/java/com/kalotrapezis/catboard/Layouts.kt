@@ -67,5 +67,5 @@ class Palette(private val c: Context) {
     val accent = pick(android.R.color.system_accent1_600, 0xFF1A73E8, android.R.color.system_accent1_200, 0xFF8AB4F8)
     val onAccent = pick(android.R.color.system_accent1_0, 0xFFFFFFFF, android.R.color.system_accent1_800, 0xFF202124)
     val chip = pick(android.R.color.system_accent2_100, 0xFFD3E3FD, android.R.color.system_accent2_700, 0xFF394457)
-    val ready = (if (dark) 0xFF81C995 else 0xFF1E8E3E).toInt() // the mic once Voxtral hears: green, whatever the wallpaper
+    val ready = (if (dark) 0xFF81C995 else 0xFF1E8E3E).toInt() // the mic once it hears: green, whatever the wallpaper
 }

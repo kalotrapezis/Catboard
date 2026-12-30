@@ -86,6 +86,7 @@ class HistoryActivity : Activity() {
         key == "name" -> getString(R.string.history_name)
         key == "address" -> getString(R.string.history_address)
         key == "subject" -> getString(R.string.history_subject)
+        key == "pair" -> getString(R.string.history_pair)
         key.startsWith("search@") -> key.removePrefix("search@").let { pkg ->
             getString(R.string.history_search, runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)) }.getOrDefault(pkg))
         }

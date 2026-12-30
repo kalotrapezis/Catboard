@@ -10,7 +10,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
 /**
- * The phone's own speech recognizer (Google's on most phones) in Voxtral's place: no key, nothing to Mistral. It hears one
+ * The phone's own speech recognizer (Google's on most phones) in a provider's place: no key. It hears one
  * phrase at a time, so it starts again after each. Everything runs on the main thread.
  */
 class AndroidLive(

@@ -63,22 +63,32 @@ class Lexicon(private val speller: Speller?, freq: Sequence<String>) {
 /** The strip's words for the word being typed: [shown] (the first in the middle) and what a space puts in instead ([autocorrect]). */
 class Suggestion(val word: String, val shown: List<String>, val autocorrect: String?)
 
-/** Greek and English together (a word in Greek letters is Greek), and the words the user keeps ([learned]: word → uses). */
-class Typing(private val el: Lexicon, private val en: Lexicon, private val learned: MutableMap<String, Int> = HashMap()) {
+/**
+ * Greek and English together (a word in Greek letters is Greek), and the words the user keeps ([learned]: word → uses).
+ * What follows a word: [mineNext], the user's own habit, then [next] (word → its commonest followers, spaces between).
+ */
+class Typing(private val el: Lexicon, private val en: Lexicon, private val learned: MutableMap<String, Int> = HashMap(),
+    private val next: Map<String, String> = emptyMap(), private val mineNext: (String) -> List<String> = { emptyList() }) {
     private fun lex(w: String) = if (w.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.GREEK }) el else en
 
     /** How common [w] is; the user's own words first among equals: each use counts like a common word's thousand. */
     private fun rank(lex: Lexicon, w: String) = lex.count(w) + (learned[w.lowercase()] ?: 0) * 1_000_000L
 
-    fun suggest(word: String): Suggestion {
+    /** What [n] words may come after [word]. */
+    fun next(word: String, n: Int): List<String> =
+        if (word.isEmpty()) emptyList() else (mineNext(word) + next[word.lowercase()].orEmpty().split(' ')).filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(n)
+
+    /** [follow]: what usually comes after the word before it; those that fit are first. */
+    fun suggest(word: String, n: Int = 3, follow: List<String> = emptyList()): Suggestion {
         if (word.isEmpty()) return Suggestion(word, emptyList(), null)
         val lex = lex(word)
         val lower = word.lowercase()
         val mine = learned.keys.filter { it.startsWith(lower) && it != lower }.sortedByDescending { learned[it] }
-        val completions = (mine + lex.complete(word, 8)).distinct().sortedByDescending { rank(lex, it) }
+        val likely = follow.map { it.lowercase() }.filter { it != lower && Lexicon.key(it).startsWith(Lexicon.key(word)) }
+        val completions = (likely + (mine + lex.complete(word, 2 * n)).distinct().sortedByDescending { rank(lex, it) }).distinct()
         val valid = lex.valid(word) || learned.containsKey(lower)
         val fix = if (valid) null else lex.corrections(word).firstOrNull()?.takeIf { word.length >= 3 || Lexicon.key(it) == Lexicon.key(word) }
-        val shown = (listOf(fix ?: word) + completions + (if (valid) emptyList() else lex.corrections(word).drop(1))).distinct().take(3)
+        val shown = (listOf(fix ?: word) + completions + (if (valid) emptyList() else lex.corrections(word).drop(1))).distinct().take(n)
         return Suggestion(word, shown.map { cased(it, word) }, fix?.let { cased(it, word) })
     }
 
