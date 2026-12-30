@@ -5,10 +5,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SwipeTest {
-    /** The letters' centres in key widths, as KeyboardView lays them out (rows 54 dp, keys 39 dp on a common phone). */
+    /** The letters' centres in key widths, as KeyboardView gives them. */
     private fun keys(rows: List<List<Key>>) = rows.flatMapIndexed { r, row ->
         var x = (10 - row.sumOf { it.w.toDouble() }.toFloat()) / 2
-        row.map { k -> k to Pt(x + k.w / 2, (r + 0.5f) * 1.38f).also { x += k.w } }
+        row.map { k -> k to Pt(x + k.w / 2, (r + 0.5f) * Swipe.ROW).also { x += k.w } }
     }.filter { (k, _) -> k.code == 0 && k.text[0].isLetter() }.associate { (k, p) -> k.text[0] to p }
 
     private val greek = keys(Layouts.greek)

@@ -12,6 +12,7 @@ class Pt(val x: Float, val y: Float)
  */
 object Swipe {
     private const val STEPS = 40
+    const val ROW = 1.38f      // a row's height on a common phone (54 dp over 39 dp keys), what this was tuned for
     const val REACH = 1.3f     // how far from a word's first and last key the finger may start and lift
     // tuned on simulated fingers, not on real ones
     private const val FREQ = 0.035f // a word e times as common may be this much (in key widths) further from the path

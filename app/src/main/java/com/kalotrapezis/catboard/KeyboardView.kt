@@ -327,7 +327,7 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
         if (page == 0 && letter(h.key)) {
             trail += Pt(x, y)
             // most of a key away: no longer a tap that slipped
-            if (!swiping && Swipe.dist(trail[0], trail.last()) > width / 10f * 0.8f && ime.swipes()) { swiping = true; removeCallbacks(longPress) }
+            if (!swiping && Swipe.dist(trail[0], trail.last()) > minOf(width / 10f, rowH) * 0.8f && ime.swipes()) { swiping = true; removeCallbacks(longPress) }
             if (swiping) invalidate()
         }
         if (h.key.code == Key.SPACE) {
@@ -341,11 +341,11 @@ class KeyboardView(context: Context, private val ime: Ime) : View(context) {
 
     private fun letter(k: Key) = k.code == 0 && k.text[0].isLetter()
 
-    /** The trail and the letters' centres in key widths, for the words to be matched whatever the screen. */
+    /** The trail and the letters' centres in key widths, each key as tall as on a phone: a tablet's wide ones are matched alike. */
     private fun swiped() {
-        val unit = width / 10f
-        val keys = hits.filter { letter(it.key) }.associate { it.key.text[0] to Pt(it.rect.centerX() / unit, it.rect.centerY() / unit) }
-        ime.swipe(trail.map { Pt(it.x / unit, it.y / unit) }, keys, when (shift) { 2 -> "AA"; 1 -> "Aa"; else -> "aa" })
+        val unit = width / 10f; val tall = rowH / Swipe.ROW
+        val keys = hits.filter { letter(it.key) }.associate { it.key.text[0] to Pt(it.rect.centerX() / unit, it.rect.centerY() / tall) }
+        ime.swipe(trail.map { Pt(it.x / unit, it.y / tall) }, keys, when (shift) { 2 -> "AA"; 1 -> "Aa"; else -> "aa" })
         if (shift == 1) shift = 0
     }
 
