@@ -59,8 +59,10 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
 
     // suggestions and autocorrect
     // typed "": a swiped word, taken back whole
-    private class Fix(val typed: String, val fixed: String, val sep: String)
+    private class Fix(val typed: String, val fixed: String, val sep: String, val taps: List<Pt?> = emptyList())
     private var lastFix: Fix? = null  // ⌫ right after an autocorrect puts the typed word back
+    private var guess: Suggestion? = null // a swiped word: another picked in its place is not the user's typo
+    private var erased: String? = null // the word the user began to take back: what it becomes shows the mistake
     private var current: Suggestion? = null
     private var asked = 0
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -219,10 +221,17 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
     /** The pair of words just written, for next time; not a name or an address. */
     private fun followed() { if (smart && valueKey == null) currentInputConnection?.getTextBeforeCursor(100, 0)?.let { ContextWords.follow(it.toString()) } }
 
+    /** The user has now written [right] by hand: if it took the place of a mistake, the mistake is remembered. */
+    private fun settled(right: String, wrong: String? = erased) {
+        erased = null
+        if (wrong == null || !smart || valueKey != null || WordStore.typing?.knows(right) != true || !isMistake(wrong, right)) return
+        ContextWords.mistook(wrong, right); WordStore.typing?.unlearn(wrong)
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         softAnyway = false // the next field gets the pill again
         voice?.abandon()
-        main.removeCallbacks(askPhrases); phrases = emptyList()
+        main.removeCallbacks(askPhrases); phrases = emptyList(); erased = null
         if (pill == null) showKeyboard()
         WordStore.save(this)
         ContextWords.save(this)
@@ -308,8 +317,9 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         if (current?.word == w) return
         val n = ++asked
         val follow = if (valueKey == null) typing!!.next(previous(), 40) else emptyList() // here: the user's pairs are the main thread's
+        val meant = ContextWords.meant(w)
         worker.execute {
-            val s = typing!!.suggest(w, offered, follow)
+            val s = typing!!.suggest(w, offered, follow, meant)
             main.post {
                 if (n != asked) return@post
                 current = s; offer(s.shown, s.autocorrect != null)
@@ -332,6 +342,7 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         }
         if (word() != b.from) return
         ic.beginBatchEdit(); ic.deleteSurroundingText(b.from.length, 0); ic.commitText(b.text + " ", 1); ic.endBatchEdit()
+        settled(b.text, b.from)
         WordStore.typing?.used(b.text)
     }
 
@@ -343,6 +354,9 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         if (word() != s.word) return
         ic.beginBatchEdit(); ic.deleteSurroundingText(s.word.length, 0); ic.commitText("$choice ", 1); ic.endBatchEdit()
         WordStore.typing?.let { if (choice == s.word) it.learn(choice) else it.used(choice) } // the typed word picked: keep it
+        if (choice == s.word) ContextWords.meantIt(choice)
+        settled(choice, erased ?: s.word.takeIf { s !== guess })
+        keyboard?.landed(keyboard?.taken().orEmpty(), s.word, choice)
         lastFix = null; lastSpace = 0
         followed()
     }
@@ -371,7 +385,7 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         ic.commitText(shown[0], 1)
         lastFix = Fix("", shown[0], ""); lastSpace = 0
         asked++ // an answer on its way is for an older word
-        valueChoices = null; current = Suggestion(shown[0], shown, null)
+        valueChoices = null; current = Suggestion(shown[0], shown, null).also { guess = it }
         offer(shown)
     }
 
@@ -406,20 +420,24 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
 
     override fun text(s: String) {
         val ic = currentInputConnection ?: return
+        lastFix?.let { keyboard?.landed(it.taps, it.typed, it.fixed) } // not taken back at once: it was right
         lastFix = null
         // a word ends: corrected if it is not a word and something likely is (⌫ at once puts it back), else counted
         if (smart && s.length == 1 && s[0] in " .,;:!?…") {
             val w = word()
             val typing = WordStore.typing
+            val taps = keyboard?.taken().orEmpty()
             if (w.isNotEmpty() && typing != null) {
-                val sug = current?.takeIf { it.word == w } ?: typing.suggest(w)
+                val sug = current?.takeIf { it.word == w } ?: typing.suggest(w, meant = ContextWords.meant(w))
                 val fix = sug.autocorrect
                 if (fix != null && fix != w && prefs.getBoolean("autocorrect", true)) {
                     ic.beginBatchEdit(); ic.deleteSurroundingText(w.length, 0); ic.commitText(fix, 1); ic.endBatchEdit()
                     typing.used(fix)
-                    lastFix = Fix(w, fix, s)
-                } else typing.used(w)
+                    lastFix = Fix(w, fix, s, taps)
+                    settled(fix)
+                } else { settled(w); keyboard?.landed(taps, w, w); typing.used(w) }
             }
+            erased = null
         }
         val ended = smart && s.length == 1 && s[0] in " .,;:!?…" && word().isNotEmpty()
         val fixed = lastFix
@@ -442,14 +460,16 @@ class CatboardService : InputMethodService(), KeyboardView.Ime {
         val ic = currentInputConnection
         if (f != null && ic != null && ic.getTextBeforeCursor(f.fixed.length + f.sep.length, 0)?.toString() == f.fixed + f.sep) {
             ic.beginBatchEdit(); ic.deleteSurroundingText(f.fixed.length + f.sep.length, 0); ic.commitText(f.typed, 1); ic.endBatchEdit()
-            if (f.typed.isEmpty()) CatLog.i("swipe: taken back") else WordStore.typing?.learn(f.typed) // the user meant it: never corrected again
+            if (f.typed.isEmpty()) CatLog.i("swipe: taken back") else { WordStore.typing?.learn(f.typed); ContextWords.meantIt(f.typed) } // the user meant it: never corrected again
             return
         }
+        if (smart) word().let { w -> if (w.isEmpty()) erased = null else if (erased == null) erased = w }
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
     }
 
     override fun enter() {
         learnValue()
+        settled(word()); keyboard?.taken()
         val options = currentInputEditorInfo?.imeOptions ?: 0
         val action = options and EditorInfo.IME_MASK_ACTION
         if (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0 && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED)

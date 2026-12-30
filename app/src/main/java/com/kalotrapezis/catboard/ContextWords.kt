@@ -21,6 +21,7 @@ object ContextWords {
     private val main = Handler(Looper.getMainLooper())
     private const val CAP = 300
     private const val PAIR = "pair" // "good morning": what the user writes after a word
+    private const val TYPO = "typo" // "teh → the": what the user made of a word
 
     /** The field's key, or null for free text (a chat, a note), which the word dictionary serves. */
     fun key(info: EditorInfo?): String? {
@@ -50,7 +51,7 @@ object ContextWords {
         if (v.isEmpty() || v.length > 100 || '\n' in v) return
         val m = data.getOrPut(key) { LinkedHashMap() }
         m[v] = (m[v] ?: 0) + 1
-        if (m.size > (if (key == PAIR) 3000 else CAP)) m.entries.minByOrNull { it.value }?.let { m.remove(it.key) }
+        if (m.size > (if (key == PAIR || key == TYPO) 3000 else CAP)) m.entries.minByOrNull { it.value }?.let { m.remove(it.key) }
     }
 
     /** The words just written, [before] the cursor: the last two of one sentence are kept as a pair. */
@@ -58,6 +59,13 @@ object ContextWords {
 
     /** What the user wrote after [word], most often first. */
     fun next(word: String): List<String> = nextWords(data[PAIR].orEmpty(), word)
+
+    /** The user put [right] where [wrong] was. */
+    fun mistook(wrong: String, right: String) { data[TYPO]?.remove("${right.lowercase()}$TO${wrong.lowercase()}"); learn(TYPO, "${wrong.lowercase()}$TO${right.lowercase()}") }
+    /** What the user meant the times they typed [word], or null. */
+    fun meant(word: String): String? = meantWord(data[TYPO].orEmpty(), word)
+    /** [word] was right after all. */
+    fun meantIt(word: String) { data[TYPO]?.keys?.removeAll { it.startsWith(word.lowercase() + TO) } }
 
     fun addSeeds(key: String, values: List<String>) {
         val m = data.getOrPut(key) { LinkedHashMap() }
@@ -117,6 +125,14 @@ internal fun contextMatch(values: Map<String, Int>, typed: String, n: Int): List
         .filter { (v, _) -> v.lowercase() != q && (q.isEmpty() || v.lowercase().startsWith(q) || bare(v).startsWith(bare(q))) }
         .sortedByDescending { it.value } // stable: equal counts keep their order
         .take(n).map { it.key }
+}
+
+internal const val TO = " → "
+
+/** The commonest of what [word] was changed to, the latest among equals. */
+internal fun meantWord(typos: Map<String, Int>, word: String): String? {
+    val start = word.lowercase() + TO
+    return typos.entries.filter { it.key.startsWith(start) }.sortedBy { it.value }.lastOrNull()?.key?.removePrefix(start)
 }
 
 private val PAIR_END = Regex("""([\p{L}'’]+) +([\p{L}'’]+)[ .,;:!?…]*$""")

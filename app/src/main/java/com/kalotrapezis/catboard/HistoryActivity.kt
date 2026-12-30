@@ -60,6 +60,8 @@ class HistoryActivity : Activity() {
         fun List<String>.found() = if (q.isEmpty()) this else filter { it.contains(q, ignoreCase = true) }
         section(getString(R.string.clipboard), Clips.all(this).map { it.text }.found()) { Clips.remove(this, it) }
         for ((key, values) in ContextWords.all().toSortedMap()) section(label(key), values.found()) { ContextWords.remove(this, key, it) }
+        val touch = getSharedPreferences("touch", 0) // where the finger lands: one item, all or nothing
+        if (touch.all.isNotEmpty()) section(getString(R.string.history_touch), listOf(getString(R.string.history_touch_note)).found()) { touch.edit().clear().apply() }
         if (col.childCount == 0) col.addView(TextView(this).apply { text = getString(R.string.history_empty); alpha = 0.7f; setPadding(0, px(16), 0, 0) })
     }
 
@@ -87,6 +89,7 @@ class HistoryActivity : Activity() {
         key == "address" -> getString(R.string.history_address)
         key == "subject" -> getString(R.string.history_subject)
         key == "pair" -> getString(R.string.history_pair)
+        key == "typo" -> getString(R.string.history_typo)
         key.startsWith("search@") -> key.removePrefix("search@").let { pkg ->
             getString(R.string.history_search, runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)) }.getOrDefault(pkg))
         }

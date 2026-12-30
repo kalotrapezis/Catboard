@@ -79,16 +79,16 @@ class Typing(private val el: Lexicon, private val en: Lexicon, private val learn
         if (word.isEmpty()) emptyList() else (mineNext(word) + next[word.lowercase()].orEmpty().split(' ')).filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(n)
             .map { if (it == "i") "I" else it }
 
-    /** [follow]: what usually comes after the word before it; those that fit are first. */
-    fun suggest(word: String, n: Int = 3, follow: List<String> = emptyList()): Suggestion {
+    /** [follow]: what usually comes after the word before it; those that fit are first. [meant]: what the user changed this word to before. */
+    fun suggest(word: String, n: Int = 3, follow: List<String> = emptyList(), meant: String? = null): Suggestion {
         if (word.isEmpty()) return Suggestion(word, emptyList(), null)
         val lex = lex(word)
         val lower = word.lowercase()
         val mine = learned.keys.filter { it.startsWith(lower) && it != lower }.sortedByDescending { learned[it] }
         val likely = follow.map { it.lowercase() }.filter { it != lower && Lexicon.key(it).startsWith(Lexicon.key(word)) }
-        val completions = (likely + (mine + lex.complete(word, 2 * n)).distinct().sortedByDescending { rank(lex, it) }).distinct()
+        val completions = (listOfNotNull(meant) + likely + (mine + lex.complete(word, 2 * n)).distinct().sortedByDescending { rank(lex, it) }).distinct()
         val valid = lex.valid(word) || learned.containsKey(lower)
-        val fix = if (valid) null else lex.corrections(word).firstOrNull()?.takeIf { word.length >= 3 || Lexicon.key(it) == Lexicon.key(word) }
+        val fix = if (valid) null else meant ?: lex.corrections(word).firstOrNull()?.takeIf { word.length >= 3 || Lexicon.key(it) == Lexicon.key(word) }
         val shown = (listOf(fix ?: word) + completions + (if (valid) emptyList() else lex.corrections(word).drop(1))).distinct().take(n)
         return Suggestion(word, shown.map { cased(it, word) }, fix?.let { cased(it, word) })
     }
@@ -113,8 +113,11 @@ class Typing(private val el: Lexicon, private val en: Lexicon, private val learn
 
     /** A word the user kept: counted, and never corrected again. */
     fun learn(word: String) { val w = word.lowercase(); learned[w] = (learned[w] ?: 0) + 1 }
+    /** A typo kept by mistake: no longer a word, unless the user writes it a lot. */
+    fun unlearn(word: String) { val w = word.lowercase(); if ((learned[w] ?: 0) <= 2) learned.remove(w) }
+    fun knows(word: String) = lex(word).valid(word) || learned.containsKey(word.lowercase())
     /** A right word used: counted, so it ranks higher (a typo is not learnt this way). */
-    fun used(word: String) { if (lex(word).valid(word) || learned.containsKey(word.lowercase())) learn(word) }
+    fun used(word: String) { if (knows(word)) learn(word) }
 
     companion object {
         /** [s] in [like]'s case: Capitalised, CAPITALS, or as it is. */

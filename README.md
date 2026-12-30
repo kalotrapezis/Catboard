@@ -14,6 +14,9 @@ Suggestions and autocorrect on the phone; voice and AI through the provider you 
   each language, those that fit the word before them first. Between words, the strip offers what usually comes next,
   your own habits before anyone else's. Space puts the likely word in, and backspace right after puts back what you typed. Words you keep
   rank higher and are never corrected again. Two spaces put in a full stop.
+- **Learns from your mistakes.** Fix a typo once, by hand or from the strip, and the next time Catboard knows what you
+  meant. It also learns where your finger lands around each key and moves the keys' touch areas to match, for each
+  keyboard size on its own. All of it stays on the phone; private mode and passwords teach it nothing.
 - **Swipe to write.** Slide a finger from letter to letter and lift: the word goes in with its accents and a space before
   it. The strip offers the next two guesses, and backspace right after takes the whole word back. It uses the same words
   on the phone as the suggestions.
@@ -38,7 +41,7 @@ Suggestions and autocorrect on the phone; voice and AI through the provider you 
 ![The history page and its search](Assets/cards/card-history.jpg)
 
 Settings › **History** lists what Catboard keeps: copied texts, web addresses, searches, names, emails and
-the words you write one after the other. Each has ×
+the words you write one after the other, your typos and your touch. Each has ×
 to forget it. The search button at the bottom right opens a search bar to find one fast.
 
 ## Private when you want

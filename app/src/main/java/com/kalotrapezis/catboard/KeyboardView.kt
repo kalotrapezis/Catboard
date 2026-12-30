@@ -92,6 +92,11 @@ class KeyboardView(context: Context, private val ime: Ime, private val split: Bo
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = 5 * dp; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
+    private val touch = context.getSharedPreferences("touch", 0).let { p ->
+        Touch({ p.getString(it, null) }) { m -> p.edit().apply { for ((k, v) in m) putString(k, v) }.apply() }
+    }
+    private val form get() = "${(width / dp).toInt()}${if (split) "s" else ""}"
+    private val taps = ArrayList<Pt?>() // where the word's letters were tapped, for [landed]; null: from the long press
     private val sp = resources.displayMetrics.scaledDensity
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) =
@@ -123,6 +128,7 @@ class KeyboardView(context: Context, private val ime: Ime, private val split: Bo
 
     /** A new field: numbers start on the symbols, a password hides the microphone (nothing typed there goes to the AI). */
     fun reset(numbers: Boolean, password: Boolean) {
+        taps.clear()
         page = if (numbers) 1 else 0; shift = 0; micOn = !password
         val row = prefs.getBoolean("numberRow", false)
         if (row != numberRow) { numberRow = row; requestLayout() }
@@ -310,13 +316,32 @@ class KeyboardView(context: Context, private val ime: Ime, private val split: Bo
         return true
     }
 
-    private fun keyAt(x: Float, y: Float): Hit? {
+    /** The key meant by a tap at [px], [py]: the nearest, each letter where this user's finger usually lands for it. */
+    private fun keyAt(px: Float, py: Float): Hit? {
+        val y = (py - touch.off(form, Touch.ALL) * rowH).coerceAtLeast(stripH)
         val row = hits.filter { y >= it.rect.top && y < it.rect.bottom }.ifEmpty { hits.filter { it.rect.bottom == hits.last().rect.bottom } }
-        return row.minByOrNull { abs(it.rect.centerX() - x) }
+        return row.minByOrNull { abs(it.rect.centerX() + (if (page == 0 && letter(it.key)) touch.off(form, it.key.text[0]) * unit else 0f) - px) }
+    }
+
+    /** Kept only where words are learnt: not in a password. */
+    private fun tapped(p: Pt?) { if (page == 0 && ime.swipes()) taps += p }
+
+    /** The word's taps, once. */
+    fun taken(): List<Pt?> = taps.toList().also { taps.clear() }
+
+    /** The word [typed] with [taps] was meant as [meant]: how far from its keys the finger landed. */
+    fun landed(taps: List<Pt?>, typed: String, meant: String) {
+        if (taps.size != typed.length || page != 0) return
+        val aims = Touch.aims(typed, meant) ?: return
+        touch.learn(form, taps.zip(aims).mapNotNull { (t, c) ->
+            val k = hits.firstOrNull { letter(it.key) && it.key.text[0] == c }?.rect ?: return@mapNotNull null
+            if (t == null) null else Triple(c, (t.x - k.centerX()) / unit, (t.y - k.centerY()) / k.height())
+        })
     }
 
     private fun press(h: Hit, id: Int, x: Float, y: Float) {
         down = h; pointer = id; spaceX = x; dragged = false
+        if (h.key.code == Key.DEL) taps.removeLastOrNull()
         trail.clear(); trail += Pt(x, y)
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         when {
@@ -373,10 +398,10 @@ class KeyboardView(context: Context, private val ime: Ime, private val split: Bo
         val swipe = swiping
         down = null; popup = null; pointer = -1; swiping = false
         when {
-            swipe -> swiped()
-            p != null -> { ime.text(p[sel]); if (shift == 1) shift = 0 }
+            swipe -> { taps.clear(); swiped() }
+            p != null -> { if (letter(h.key)) tapped(null); ime.text(p[sel]); if (shift == 1) shift = 0 }
             h.key.code == Key.DEL || (h.key.code == Key.SPACE && dragged) -> {}
-            else -> fire(h.key)
+            else -> { if (letter(h.key)) tapped(trail[0]); fire(h.key) }
         }
         invalidate()
     }

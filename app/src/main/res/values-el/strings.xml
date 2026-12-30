@@ -77,6 +77,9 @@
     <string name="privacy_title">Ιδιωτικότητα</string>
     <string name="history_note">Τι θυμάται το Catboard σε αυτή τη συσκευή, και πώς το ξεχνά</string>
     <string name="history_pair">Λέξεις που γράφεις τη μία μετά την άλλη</string>
+    <string name="history_typo">Τα λάθη σου και τι εννοούσες</string>
+    <string name="history_touch">Το άγγιγμά σου</string>
+    <string name="history_touch_note">Πόσο μακριά από τη μέση κάθε πλήκτρου πέφτει το δάχτυλό σου· χωρίς κείμενο</string>
     <string name="try_hint">Γράψε, σύρε ή μίλα…</string>
     <string name="no_voice_key">Η φωνή θέλει κλειδί: βάλ\' το στις ρυθμίσεις του Catboard (⚙) ή διάλεξε εκεί το Android</string>
     <string name="no_ai">Διάλεξε AI και βάλε το κλειδί της στις ρυθμίσεις του Catboard (⚙)</string>
